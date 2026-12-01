@@ -1,0 +1,24 @@
+#!/bin/sh
+# Run govc against the vCenter named in the ds-vsphere config.
+# The config and credential files hold KEY=value lines. They are parsed, never sourced,
+# and secrets reach govc only through its environment, never the command line.
+CONFIG="${DS_VSPHERE_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/ds-vsphere/config}"
+[ -r "$CONFIG" ] || { echo "vsphere-govc: not configured ($CONFIG not found); run first-time setup" >&2; exit 3; }
+command -v govc >/dev/null || { echo "vsphere-govc: govc not installed" >&2; exit 4; }
+
+CRED="$(dirname "$CONFIG")/credentials"
+
+load() {
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      GOVC_[A-Z]*=*) export "$line" ;;
+      VSPHERE_CRED_FILE=*) CRED="${line#*=}" ;;
+    esac
+  done < "$1"
+}
+
+load "$CONFIG"
+case "$CRED" in "~/"*) CRED="$HOME/${CRED#\~/}" ;; esac
+[ -r "$CRED" ] || { echo "vsphere-govc: not configured (credential file $CRED not found); run first-time setup" >&2; exit 3; }
+load "$CRED"
+exec govc "$@"

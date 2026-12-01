@@ -23,6 +23,7 @@ GOVC_URL=https://vcenter.example.com/sdk
 GOVC_INSECURE=1
 VSPHERE_CRED_FILE=~/.config/ds-vsphere/credentials
 VSPHERE_SCOPE=/DC/vm/Lab/Jane Doe
+VSPHERE_TEMPLATE=/DC/vm/Templates/Linux
 VSPHERE_TEMPLATE=/DC/vm/Templates/ubuntu-22.04
 GOVC_RESOURCE_POOL=/DC/host/Cluster1/Resources
 GOVC_DATASTORE=datastore1
@@ -31,7 +32,7 @@ GOVC_DATASTORE=datastore1
 - `GOVC_*` lines are exported to govc as-is, so any [govc environment variable](https://github.com/vmware/govmomi/blob/main/govc/USAGE.md) works (`GOVC_DATACENTER`, `GOVC_TLS_CA_CERTS`, ...).
 - `VSPHERE_CRED_FILE` defaults to `credentials` next to the config.
 - `VSPHERE_SCOPE` lines name the inventory folders the user owns. Repeat the key for several folders; leave it out when the user owns none.
-- `VSPHERE_TEMPLATE` lines are the templates the user clones from, one per line. They and the placement lines are added the first time the user creates a VM.
+- `VSPHERE_TEMPLATE` lines are what the user clones from, one per line: a template, or a folder whose templates (at any depth) all count. They and the placement lines are added the first time the user creates a VM.
 - Values are taken literally: no quotes, no `$VAR` expansion.
 
 The credential file holds `GOVC_USERNAME=` and `GOVC_PASSWORD=` lines. Only the user reads or writes it.
@@ -86,7 +87,7 @@ Check `govc <command> -h` for flags rather than guessing.
 
 A vCenter can hold hundreds of templates, so work from the user's list, never a full listing.
 
-1. **Pick the template.** Use a `VSPHERE_TEMPLATE` line from the config. When the config has none, or none fits the task, ask the user which templates they use (a name or part of one). Resolve each with `"$G" find / -type m -config.template true | grep -i "<name>"`, confirm the full path with the user, and add a `VSPHERE_TEMPLATE=` line for it.
+1. **Pick the template.** Candidates are the `VSPHERE_TEMPLATE` entries: a template path as-is, a folder expanded with `"$G" find "<folder>" -type m -config.template true`. When the config has none, or no candidate fits the task, ask the user which templates or template folders they use (a name or part of one). Resolve a template with `"$G" find / -type m -config.template true | grep -i "<name>"` and a folder with `"$G" find / -type f | grep -i "<name>"`, confirm the full path with the user, and add a `VSPHERE_TEMPLATE=` line for it.
 2. **Placement.** When the config has no `GOVC_RESOURCE_POOL` or `GOVC_DATASTORE`, ask the user which cluster and datastore new VMs go to (`find / -type c`, `find / -type s` show the options) and add them to the config.
 3. **Clone** into a scope folder, powered off unless the task needs it running:
    ```sh

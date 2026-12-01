@@ -23,11 +23,15 @@ GOVC_URL=https://vcenter.example.com/sdk
 GOVC_INSECURE=1
 VSPHERE_CRED_FILE=~/.config/ds-vsphere/credentials
 VSPHERE_SCOPE=/DC/vm/Lab/Jane Doe
+VSPHERE_TEMPLATE=/DC/vm/Templates/ubuntu-22.04
+GOVC_RESOURCE_POOL=/DC/host/Cluster1/Resources
+GOVC_DATASTORE=datastore1
 ```
 
 - `GOVC_*` lines are exported to govc as-is, so any [govc environment variable](https://github.com/vmware/govmomi/blob/main/govc/USAGE.md) works (`GOVC_DATACENTER`, `GOVC_TLS_CA_CERTS`, ...).
 - `VSPHERE_CRED_FILE` defaults to `credentials` next to the config.
 - `VSPHERE_SCOPE` lines name the inventory folders the user owns. Repeat the key for several folders; leave it out when the user owns none.
+- `VSPHERE_TEMPLATE` lines are the templates the user clones from, one per line. They and the placement lines are added the first time the user creates a VM.
 - Values are taken literally: no quotes, no `$VAR` expansion.
 
 The credential file holds `GOVC_USERNAME=` and `GOVC_PASSWORD=` lines. Only the user reads or writes it.
@@ -78,14 +82,28 @@ Check `govc <command> -h` for flags rather than guessing.
 4. Remove: `"$G" snapshot.remove -vm "<VM path>" "<name>"`. Remove exactly the named snapshot; use `"*"` only when the user asks for all.
 5. Verify with `snapshot.tree -D -i` and `vm.info` that only the intended snapshot changed.
 
+## Create a VM from a template
+
+A vCenter can hold hundreds of templates, so work from the user's list, never a full listing.
+
+1. **Pick the template.** Use a `VSPHERE_TEMPLATE` line from the config. When the config has none, or none fits the task, ask the user which templates they use (a name or part of one). Resolve each with `"$G" find / -type m -config.template true | grep -i "<name>"`, confirm the full path with the user, and add a `VSPHERE_TEMPLATE=` line for it.
+2. **Placement.** When the config has no `GOVC_RESOURCE_POOL` or `GOVC_DATASTORE`, ask the user which cluster and datastore new VMs go to (`find / -type c`, `find / -type s` show the options) and add them to the config.
+3. **Clone** into a scope folder, powered off unless the task needs it running:
+   ```sh
+   "$G" vm.clone -vm "<template path>" -folder "<scope folder>" -on=false "<new name>"
+   ```
+   `-link` makes a fast linked clone from the template's current snapshot; `-customization <spec>` applies a vCenter customization spec. Templates kept in a Content Library deploy with `library.deploy` instead.
+4. Verify with `vm.info` and report the path, power state and IP.
+
 ## Safety
 
 - Read-only commands (`ls`, `find`, `*.info`, `snapshot.tree`) run freely.
 - Before any write, print the full VM path you resolved and its power state.
 - Writes act on VMs under a `VSPHERE_SCOPE` folder. A VM outside every scope folder needs the user to name it explicitly, because the account's permissions may reach other people's VMs.
+- **Own VMs run without asking.** Inside scope, cloning a VM the task calls for, and powering on, snapshotting or destroying a VM you created for that task, proceed without asking; report what you did.
 - **Own snapshots run without asking.** Inside scope, when the user's task includes a snapshot cycle (for example "snapshot, run the test, revert"), create, revert to and remove the snapshots you made for that task, then report what you did.
 - **Revert only when the task says to.** A finished step, a failed test or tidying up is never a reason to revert on your own; report the state and let the user decide.
-- Ask the user before anything else destructive or disruptive, even inside scope: `vm.destroy`, reverting to or removing a snapshot you did not make for this task, `vm.power -off/-r`, `vm.change`, `vm.migrate`, `datastore.rm`.
+- Ask the user before anything else destructive or disruptive, even inside scope: `vm.destroy` of a VM you did not create for this task, reverting to or removing a snapshot you did not make for this task, `vm.power -off/-r`, `vm.change`, `vm.migrate`, `datastore.rm`.
 
 ## Gotchas
 

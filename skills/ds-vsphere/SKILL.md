@@ -83,7 +83,9 @@ Check `govc <command> -h` for flags rather than guessing.
 - Read-only commands (`ls`, `find`, `*.info`, `snapshot.tree`) run freely.
 - Before any write, print the full VM path you resolved and its power state.
 - Writes act on VMs under a `VSPHERE_SCOPE` folder. A VM outside every scope folder needs the user to name it explicitly, because the account's permissions may reach other people's VMs.
-- Ask the user before anything destructive or disruptive, even inside scope: `vm.destroy`, `snapshot.revert`, `snapshot.remove` of a snapshot you did not create this session, `vm.power -off/-r`, `vm.change`, `vm.migrate`, `datastore.rm`.
+- **Own snapshots run without asking.** Inside scope, when the user's task includes a snapshot cycle (for example "snapshot, run the test, revert"), create, revert to and remove the snapshots you made for that task, then report what you did.
+- **Revert only when the task says to.** A finished step, a failed test or tidying up is never a reason to revert on your own; report the state and let the user decide.
+- Ask the user before anything else destructive or disruptive, even inside scope: `vm.destroy`, reverting to or removing a snapshot you did not make for this task, `vm.power -off/-r`, `vm.change`, `vm.migrate`, `datastore.rm`.
 
 ## Gotchas
 

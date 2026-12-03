@@ -29,7 +29,7 @@ Stick to `npx skills` for every skill you take from this repo. Another channel (
 | Skill | What it does |
 | ----- | ------------ |
 | `ds-code-review` | Reviews a PR or branch against its goal from several lenses (goal, regression, edge cases, design, base drift), then verifies every finding above nit with evidence before reporting it. |
-| `ds-dispatch` | Turns the session into a dispatcher for the Herdr desktop app: starts each task in its own agent session through `hc`, relays results from on-disk reports, and hands sessions to the user and back without both typing at once. |
+| `ds-dispatch` | Turns the session into a dispatcher inside Herdr (desktop app via `hc`, or TUI via `herdr`, whichever it runs in): starts each task in its own agent session, relays results from on-disk reports, and hands sessions to the user and back without both typing at once. |
 
 ## Contributing
 

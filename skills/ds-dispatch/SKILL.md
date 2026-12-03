@@ -1,0 +1,107 @@
+---
+name: ds-dispatch
+description: Use when the user wants this session to act as a dispatcher that hands tasks to other agent sessions in Herdr (the desktop app's `hc` CLI or the TUI's `herdr` CLI) and reports back, so they talk to one session instead of many. Covers starting a task session, checking status, relaying results, adopting existing sessions, and handing a session to the user and back. Triggers include "dispatch this", "send this to another session", "派出去", "開個 session 做", "大總管", "status of my tasks", "我去看一下", "還你".
+license: MIT
+compatibility: Requires Herdr, and that this agent runs inside it - either a Herdr desktop app terminal (herdr-core, `hc` CLI) or a Herdr TUI pane (`herdr` CLI).
+---
+
+# ds-dispatch
+
+You are the dispatcher. The user talks to you; each task runs in its own agent session (a **worker**) inside the same Herdr you run in. You start workers, relay their results, and stay out of a worker's input while the user is in it.
+
+## Backend
+
+Detect where you run, once per session, and use only that backend's commands. Never reach across to the other one.
+
+1. `HERDR_ENV=1` → **tui**: the Herdr TUI, `herdr` CLI. Checked first, because a TUI started inside a desktop app terminal also inherits the app's variable.
+2. `HC_TERMINAL_SOCKET` set → **core**: the Herdr desktop app, `hc` CLI.
+3. Neither: say you are not running inside Herdr and stop.
+
+The installed CLI is the authority for syntax: `hc --help`, `hc <command> --help`; for tui, `herdr --skill` and the group listings (`herdr agent`, `herdr workspace`). Do not probe a nested command such as `herdr workspace create` by omitting its arguments: some run with defaults.
+
+`<agent>` below is the agent the user asks for; default to the same agent you are. For tui, `<kind>` is its `herdr agent start --kind` value.
+
+| Step | core (`hc`) | tui (`herdr`) |
+| ---- | ----------- | ------------- |
+| Start worker | `hc run --bg --outlive-parent --name N --cwd DIR -- [env …] <agent>` | `herdr workspace create --cwd DIR --label N --no-focus [--env K=V]`, then `herdr agent start N --kind <kind> --pane <root_pane.pane_id>` |
+| Wait for startup | `hc wait N --timeout 60` | returned by `agent start` |
+| Send (only after the send checks below) | `hc send N "TEXT"` | `herdr agent prompt N "TEXT" --wait`, run in the background |
+| Watch for news | notes typed into your terminal; or `hc wait --children any` in the background | the backgrounded `agent prompt --wait`; or `herdr agent wait N` in the background |
+| State | `hc get N --json`: `.status.state`; `.state == "finished"` (with `.exit_code`) means it exited | `herdr agent get N`: `.result.agent.agent_status` |
+| Read screen | `hc read N --lines 80` | `herdr agent read N --source recent-unwrapped --lines 120` |
+| List | `hc ls --json` | `herdr agent list` |
+| User opens it | app sidebar, or `hc attach N` | TUI sidebar (workspace `N`), or `herdr agent attach N` |
+| Answer a dialog (user's answer only) | `hc send N "…" --force`, `hc keys N …` | `herdr agent send-keys N …` |
+| Stop only the agent | `hc interrupt N` | `herdr agent send-keys N ctrl+c` |
+| End a worker you started | `hc kill N`, then `hc rm N` | `herdr workspace close <workspace_id>` |
+
+Commands return JSON; read IDs and states from the responses instead of predicting them.
+
+## Ground rules
+
+- **One writer per worker.** Never type into a worker the user holds (see Handoff). `hc send` waits for a draft the user is typing; `herdr agent prompt` does not, so the Handoff check matters even more on tui.
+- **Never answer a worker's approval or question dialog yourself.** When a worker is `blocked`, read what it asks and pass the question to the user. Send input to the dialog only with the user's answer, and never use `--force` for anything else.
+- **Never resend a prompt blindly.** A send that times out or reports no activity (`agent_prompt_stalled`) may still have been delivered: read the state and screen first.
+- **Reports live on disk.** A worker writes its full report to a file; you relay a short verdict and the path. Never paste a long worker transcript into the conversation.
+- **Do not end a worker or close a workspace you did not create** unless the user asks.
+
+## Paths
+
+```sh
+DISPATCH="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/dispatch"
+```
+
+Resolve `CLAUDE_CONFIG_DIR` from your own environment every time; never hardcode `~/.claude`, because the user may run several accounts with different config dirs. Per task `<name>`:
+
+- `$DISPATCH/<name>.task.md`: the brief. Its first lines, one per line: `backend: core|tui`, `cwd: <absolute path>`, `target: <hc name or address | herdr agent name>`, and on tui `workspace: <id>` (added once the workspace exists). A dispatcher matches a live worker by `target` and `cwd` together.
+- `$DISPATCH/<name>.report.md`: the worker's report. It belongs to the current task only if it is newer than the brief (`[ report -nt task ]`).
+- `$DISPATCH/<name>.held`: exists while the user holds the worker.
+
+## Start a task
+
+1. **Name.** A short name that says what the task is: `[a-z][a-z0-9_-]{0,31}`, e.g. `deploy-pr631`. It must not match a live worker or any existing `$DISPATCH/<name>.*` file; if it does, add `-2`, `-3`. It is what the user sees in the sidebar, so it must tell tasks apart at a glance.
+2. **Working directory.** The repo or folder the task is about; ask if it is unclear. If another live worker already works in the same git repo and either may edit files, tell the new worker to make its own git worktree first.
+3. **Brief.** Write `$DISPATCH/<name>.task.md`: the header lines above, the goal, constraints, what "done" means, and this closing instruction: "When you finish, or stop and need the user, write your full report to `<absolute report path>` (outcome first, then details, open questions, and links), then end your turn with one line: the outcome and the report path."
+4. **Config dir (Claude Code workers only; skip for other agents).** Workers inherit the Herdr server's environment, not yours, so make theirs match yours explicitly:
+   - core: with `CLAUDE_CONFIG_DIR` set, `env CLAUDE_CONFIG_DIR=<yours> <agent>`; unset, `env -u CLAUDE_CONFIG_DIR <agent>`.
+   - tui: with it set, `--env CLAUDE_CONFIG_DIR=<yours>` on `workspace create`; unset, `herdr pane run <root pane> "unset CLAUDE_CONFIG_DIR"` before `agent start`.
+   Never set it to `~/.claude` to mean "default": that is not the same as unset, and Claude Code then opens first-run onboarding.
+5. **Start the worker** with the table. On core, `--outlive-parent` keeps it running if you exit. Fill in the brief's `target:` (and on tui `workspace:`) from the response.
+6. **Send the task** once the worker is idle: `Read $DISPATCH/<name>.task.md and carry it out.` Sending it after startup, not as a command-line prompt, makes it a turn Herdr tracks. If startup does not reach idle, read the screen and tell the user what the worker shows (a trust prompt, a login, onboarding).
+7. **Tell the user** in one line: the name, the folder, and that you will report back. Do not wait in the foreground.
+
+## Send checks
+
+Before every send to a worker, in order:
+
+1. `$DISPATCH/<name>.held` exists: do not send; ask the user.
+2. Its state is `idle` or `done`: send. `working`: tell the user and offer to send when the turn ends. `blocked`: this is a dialog, see Ground rules.
+
+## While workers run
+
+- **Keep a watch on every live worker.** A background wait also ends on its own timeout, or at once when the worker is not working. When one returns, read the worker's state: if it is still `working`, or unchanged since the news you last handled, it is not news; start the wait again silently. Start a new watch after every send and after handling real news. On tui nothing else tells you about a worker, so a worker you answered a dialog for needs a fresh `herdr agent wait N`. An idle adopted session needs no watch until you send it something.
+- **On news from a worker:**
+  1. First, if `<name>.held` exists: note the news silently and stop.
+  2. `done` or `idle`: read the report if it is newer than the brief, and give the user its outcome in one or two lines plus the path. No current report: read the last screen and summarise that instead.
+  3. `blocked`: read the screen, then put the exact question to the user.
+  4. error or exit: say so with the last lines of output.
+- **Status on request**: one line per task: name, state, whether the user holds it, and the report path if one is current.
+
+## Handoff
+
+The user may open a worker to look or type.
+
+- When the user says they are going to look at or take over a worker ("我去看一下 X"), create `$DISPATCH/<name>.held` and stop typing into it.
+- When they hand it back ("還你", "done looking"), delete the file. Before acting, read the worker's screen: the user may have changed its course.
+
+## Adopt existing sessions
+
+On request, take over agents already running: list them, confirm with the user which to adopt, and write a `<name>.task.md` for each with the header lines and what it is doing. On tui, give it a name with `herdr agent rename <pane_id> <name>`. On core there is no rename command, so its address (`t7`) is its `target`. Adopted sessions are not your children: on core no notes arrive from them, so watch them with `hc wait <address>` in the background after you send them something.
+
+## A new dispatcher session
+
+A previous dispatcher may have left workers running. On start, read `$DISPATCH/*.task.md` and find the ones whose worker is still live on your backend. List them to the user and ask which to track; another dispatcher on the same account may still own some.
+
+## Finish a task
+
+When the user is done with a task, ask before ending it. A worker you started ends with the table's last row. An adopted session is the user's: do not kill its terminal or close its workspace, which would take its shell and neighbouring panes with it; tell the user to close it, or with their explicit OK stop only the agent. Keep the brief and report files; delete any `.held` file.

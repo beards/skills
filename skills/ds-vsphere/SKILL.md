@@ -67,10 +67,13 @@ Run this when the wrapper exits 3 (not configured) or the user asks to point the
 "$G" find /<datacenter>/vm -type m | grep -i <name>  # search by name
 "$G" vm.info "<VM path>"                             # power state, IP, guest, memory (-json for machine output)
 "$G" snapshot.tree -vm "<VM path>" -D -i             # snapshots with ids and dates
-"$G" vm.power -on "<VM path>"                        # -off (hard), -s (guest shutdown), -r (reset)
+"$G" vm.power -on "<VM path>"                        # -off (hard), -reset (hard reset), -s (guest shutdown), -r (guest reboot, not a reset)
+"$G" vm.ip -v4 -wait 10m "<VM path>"                 # block until the guest reports an IPv4 address
 ```
 
-Check `govc <command> -h` for flags rather than guessing.
+Check `govc <command> -h` for flags rather than guessing (there is no `-reboot`; a guest reboot is `-r`).
+
+To wait for a VM, use `vm.ip -wait` rather than `sleep` loops; it returns as soon as VMware Tools report an address. `vm.info` shows an empty IP for a while after a power-on or revert.
 
 ## Snapshot workflow
 
@@ -80,6 +83,8 @@ Check `govc <command> -h` for flags rather than guessing.
    - Without `-m` it is faster, but reverting a powered-on VM leaves it powered off.
    - Put a timestamp in the name. Revert and remove select by name, and a duplicate name is ambiguous.
 3. Revert: `"$G" snapshot.revert -vm "<VM path>" "<name>"`. Everything in the guest since the snapshot is lost.
+   - Then read the power state with `vm.info` and power on only if it says `poweredOff`. A memory snapshot comes back already running, and `vm.power -on` then fails with "cannot be performed in the current state (Powered on)".
+   - Wait for the guest with `vm.ip -v4 -wait`, not by reading `vm.info` once.
 4. Remove: `"$G" snapshot.remove -vm "<VM path>" "<name>"`. Remove exactly the named snapshot; use `"*"` only when the user asks for all.
 5. Verify with `snapshot.tree -D -i` and `vm.info` that only the intended snapshot changed.
 
@@ -94,20 +99,23 @@ A vCenter can hold hundreds of templates, so work from the user's list, never a 
    "$G" vm.clone -vm "<template path>" -folder "<scope folder>" -on=false "<new name>"
    ```
    `-link` makes a fast linked clone from the template's current snapshot; `-customization <spec>` applies a vCenter customization spec. Templates kept in a Content Library deploy with `library.deploy` instead.
-4. Verify with `vm.info` and report the path, power state and IP.
+   A full clone copies every disk and can take many minutes, so run it in the background. Its progress lines end in `\r`, so read the log through `tr '\r' '\n' | tail`.
+4. Verify with `vm.info` and report the path, power state and IP. After a power-on, get the IP with `vm.ip -v4 -wait`. When none arrives, check that the NIC is connected (`device.info -vm "<VM path>" ethernet-*`) before suspecting the guest.
 
 ## Safety
 
 - Read-only commands (`ls`, `find`, `*.info`, `snapshot.tree`) run freely.
 - Before any write, print the full VM path you resolved and its power state.
 - Writes act on VMs under a `VSPHERE_SCOPE` folder. A VM outside every scope folder needs the user to name it explicitly, because the account's permissions may reach other people's VMs.
-- **Own VMs run without asking.** Inside scope, cloning a VM the task calls for, and powering on, snapshotting or destroying a VM you created for that task, proceed without asking; report what you did.
+- **Own VMs run without asking.** Inside scope, cloning a VM the task calls for, and powering on, off, resetting, rebooting, snapshotting or destroying a VM you created for that task, proceed without asking; report what you did.
 - **Own snapshots run without asking.** Inside scope, when the user's task includes a snapshot cycle (for example "snapshot, run the test, revert"), create, revert to and remove the snapshots you made for that task, then report what you did.
 - **Revert only when the task says to.** A finished step, a failed test or tidying up is never a reason to revert on your own; report the state and let the user decide.
-- Ask the user before anything else destructive or disruptive, even inside scope: `vm.destroy` of a VM you did not create for this task, reverting to or removing a snapshot you did not make for this task, `vm.power -off/-r`, `vm.change`, `vm.migrate`, `datastore.rm`.
+- Ask the user before anything else destructive or disruptive, even inside scope: `vm.destroy` of a VM you did not create for this task, reverting to or removing a snapshot you did not make for this task, `vm.power -off/-reset/-r/-s` on a VM you did not create for this task, `vm.change`, `vm.migrate`, `datastore.rm`.
 
 ## Gotchas
 
 - VM and folder names often contain spaces and `[ ]`. Quote every path, and prefer full inventory paths to bare names.
 - `find -name/-iname` can fail with `ServerFaultCode: InvalidProperty` on some folders. Pipe `find -type m` to `grep -i` instead.
+- `vm.info -vm.ip=<address>` finds a VM only when its VMware Tools report that address and the account can see the VM; empty output proves neither. Fall back to listing the scope folders' VMs with their `guest.ipAddress` from `vm.info -json`.
+- `guest.*` commands (`guest.run`, `guest.ls`, ...) log in to the guest OS with `GOVC_GUEST_LOGIN=<user>:<password>`. Appliances often refuse that login ("Failed to authenticate with the guest operating system") even with working SSH credentials; use SSH when the guest offers it.
 - `permissions.ls` may be denied to ordinary accounts, so effective privileges can be unknowable. Learn them by trying the operation on a VM inside scope.

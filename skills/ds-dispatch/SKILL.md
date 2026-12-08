@@ -88,6 +88,7 @@ Before every send to a worker, in order:
   3. `blocked`: read the screen, then put the exact question to the user.
   4. error or exit: say so with the last lines of output.
 - **Status on request**: one line per task: name, state, whether the user holds it, and the report path if one is current.
+- **"What is left?"**: give the task status, then run the cheap check mode of any installed skill or project instruction that tracks pull requests for new activity. Report one line per PR with news and ask whether to start a worker to handle them; do not evaluate them yourself.
 
 ## Handoff
 

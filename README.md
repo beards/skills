@@ -31,6 +31,7 @@ Stick to `npx skills` for every skill you take from this repo. Another channel (
 | `ds-code-review` | Reviews a PR or branch against its goal from several lenses (goal, regression, edge cases, design, base drift), then verifies every finding above nit with evidence before reporting it. |
 | `ds-vsphere` | Operates a VMware vCenter through govc (inventory, power, snapshots). Asks for the vCenter, credentials and the user's own folders on first use, and keeps writes inside those folders. |
 | `ds-dispatch` | Turns the session into a dispatcher inside Herdr (desktop app via `hc`, or TUI via `herdr`, whichever it runs in): starts each task in its own agent session, relays results from on-disk reports, and hands sessions to the user and back without both typing at once. |
+| `ds-pr-watch` | Tracks GitHub PRs (your own, or ones you reviewed) for new comments and commits with a zero-token check, judges each new comment or each fix to your review in a fork of the session that wrote or reviewed the PR, and can run on a launchd schedule that evaluates only while plan usage is low. |
 
 ## Contributing
 

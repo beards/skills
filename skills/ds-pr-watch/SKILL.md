@@ -26,11 +26,11 @@ Paths like `scripts/prw` are relative to this skill's directory. Run `scripts/pr
 
 `prw` keeps everything in `$PR_WATCH_DIR`, by default `${XDG_STATE_HOME:-$HOME/.local/state}/ds-pr-watch`. Set `PR_WATCH_DIR` to keep separate state per account:
 
-- `config.json`: created on first use. `me` (the user's GitHub logins), `clones` (`"owner/repo": "/local/clone"`, needed to read code and ds-code-review state), `gh_account_by_owner` (which `gh` account reads which owner's PRs), `ignore_authors`, `auto_add_mine`, `max_5h_pct` (40), `max_7d_pct` (90), `runner`, `resume_max_tokens` (150000), `schedule_env` (extra variables a scheduled run keeps), `report_language`. When a PR's repo has no `clones` entry, ask the user for the clone path once and add it.
+- `config.json`: created on first use. `me` (the user's GitHub logins), `clones` (`"owner/repo": "/local/clone"`, needed to read code and ds-code-review state), `gh_account_by_owner` (which `gh` account reads which owner's PRs), `ignore_authors`, `keep_bots`, `auto_add_mine`, `max_5h_pct` (40), `max_7d_pct` (90), `runner`, `resume_max_tokens` (150000), `schedule_env` (extra variables a scheduled run keeps), `report_language`. When a PR's repo has no `clones` entry, ask the user for the clone path once and add it.
 - `watch.json`: per PR its role, the `evaluated` mark (head and newest activity time already judged), the `notified` mark, and the session a runner continues from.
 - `inbox.md`: the PRs with news not yet evaluated, rewritten by every check.
 
-What counts as new: comments, review comments and reviews by anyone other than `me` and bots, newer than the `evaluated` mark; for a reviewed PR, also a head that moved since the head last evaluated. A notification without evaluation does not move the `evaluated` mark, so that news is still new the next time the user asks.
+What counts as new: comments, review comments and reviews by anyone other than `me`, `ignore_authors` and bots (GitHub's `Bot` type or a `[bot]` login; reviewer bots listed in `keep_bots`, by default GitHub Copilot, still count), newer than the `evaluated` mark; for a reviewed PR, also a head that moved since the head last evaluated. A notification without evaluation does not move the `evaluated` mark, so that news is still new the next time the user asks.
 
 ## Add PRs
 

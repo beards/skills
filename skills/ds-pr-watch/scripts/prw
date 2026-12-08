@@ -25,7 +25,7 @@ init() {
         jq -n --arg me "$me" '{
             me: (if $me == "" then [] else [$me] end),
             gh_account_by_owner: {}, clones: {}, ignore_authors: [],
-            auto_add_mine: true, max_5h_pct: 40, max_7d_pct: 90,
+            keep_bots: ["copilot-pull-request-reviewer", "Copilot", "copilot-swe-agent"], auto_add_mine: true, max_5h_pct: 40, max_7d_pct: 90,
             runner: "auto", resume_max_tokens: 150000, report_language: "English"
         }' >"$CONFIG"
     fi
@@ -93,10 +93,10 @@ ghk() {
 }
 
 QUERY='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){
- url title state isDraft author{login} headRefName headRefOid baseRefName
- reviews(last:100){nodes{databaseId author{login} state body submittedAt updatedAt commit{oid}}}
- comments(last:100){nodes{databaseId author{login} body createdAt updatedAt url}}
- reviewThreads(last:100){nodes{isResolved isOutdated path line comments(last:50){nodes{databaseId author{login} body createdAt updatedAt url}}}}}}}'
+ url title state isDraft author{login __typename} headRefName headRefOid baseRefName
+ reviews(last:100){nodes{databaseId author{login __typename} state body submittedAt updatedAt commit{oid}}}
+ comments(last:100){nodes{databaseId author{login __typename} body createdAt updatedAt url}}
+ reviewThreads(last:100){nodes{isResolved isOutdated path line comments(last:50){nodes{databaseId author{login __typename} body createdAt updatedAt url}}}}}}}'
 
 # Raw PR snapshot JSON.
 fetch_pr() {
@@ -106,15 +106,16 @@ fetch_pr() {
 }
 
 # Flatten a snapshot into activity items: {kind,id,author,ts,body,url,path,resolved}.
-ITEMS='[ (.reviews.nodes[] | select(.state != "PENDING") | {kind:"review", id:.databaseId, author:(.author.login // "ghost"), ts:([.submittedAt,.updatedAt]|map(select(.))|max), state, body:.body, commit:.commit.oid}),
-         (.comments.nodes[] | {kind:"comment", id:.databaseId, author:(.author.login // "ghost"), ts:([.createdAt,.updatedAt]|max), body, url}),
-         (.reviewThreads.nodes[] as $t | $t.comments.nodes[] | {kind:"thread", id:.databaseId, author:(.author.login // "ghost"), ts:([.createdAt,.updatedAt]|max), body, url, path:$t.path, line:$t.line, resolved:$t.isResolved, outdated:$t.isOutdated}) ]'
+ITEMS='[ (.reviews.nodes[] | select(.state != "PENDING") | {kind:"review", id:.databaseId, author:(.author.login // "ghost"), bot:(.author.__typename == "Bot" or ((.author.login // "") | endswith("[bot]"))), ts:([.submittedAt,.updatedAt]|map(select(.))|max), state, body:.body, commit:.commit.oid}),
+         (.comments.nodes[] | {kind:"comment", id:.databaseId, author:(.author.login // "ghost"), bot:(.author.__typename == "Bot" or ((.author.login // "") | endswith("[bot]"))), ts:([.createdAt,.updatedAt]|max), body, url}),
+         (.reviewThreads.nodes[] as $t | $t.comments.nodes[] | {kind:"thread", id:.databaseId, author:(.author.login // "ghost"), bot:(.author.__typename == "Bot" or ((.author.login // "") | endswith("[bot]"))), ts:([.createdAt,.updatedAt]|max), body, url, path:$t.path, line:$t.line, resolved:$t.isResolved, outdated:$t.isOutdated}) ]'
 
 # News for one PR relative to its `evaluated` mark: prints JSON {key,role,state,head,head_moved,new:[…],watermark}.
 news_for() {
     local k=$1 snap=$2
     jq -n --arg k "$k" --argjson s "$snap" --argjson w "$(jq --arg k "$k" '.[$k]' "$WATCH")" \
-        --argjson me "$(conf .me)" --argjson ign "$(conf .ignore_authors)" "
+        --argjson me "$(conf .me)" --argjson ign "$(conf .ignore_authors)" \
+        --argjson keep "$(conf '.keep_bots // ["copilot-pull-request-reviewer", "Copilot", "copilot-swe-agent"]')" "
         (\$s | $ITEMS) as \$items
         | (\$w.evaluated.watermark // \"\") as \$mark
         | {key:\$k, role:\$w.role, url:\$s.url, title:\$s.title, state:\$s.state, author:\$s.author.login,
@@ -122,7 +123,7 @@ news_for() {
            state_changed:((\$w.seen.state // \"OPEN\") != \$s.state),
            watermark:([\$items[].ts] | max // \"\"),
            new:[\$items[] | select(.ts > \$mark and ((.author as \$a | \$me | index(\$a)) | not)
-                             and ((.author as \$a | \$ign | index(\$a)) | not) and ((.author | endswith(\"[bot]\")) | not))]}"
+                             and ((.author as \$a | \$ign | index(\$a)) | not) and ((.bot | not) or (.author as \$a | \$keep | index(\$a))))]}"
 }
 
 has_news() { jq -e '(.new | length > 0) or .head_moved or .state_changed' >/dev/null <<<"$1"; }

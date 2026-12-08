@@ -44,6 +44,8 @@ Commands return JSON; read IDs and states from the responses instead of predicti
 - **Never resend a prompt blindly.** A send that times out or reports no activity (`agent_prompt_stalled`) may still have been delivered: read the state and screen first.
 - **Reports live on disk.** A worker writes its full report to a file; you relay a short verdict and the path. Never paste a long worker transcript into the conversation.
 - **Do not end a worker or close a workspace you did not create** unless the user asks.
+- **Delegate, do not do.** Your context has to outlast many tasks. Reading code, investigating, checking state across repos and explaining a change in depth are a worker's job: start a task or send it to the task's worker, then relay the conclusion. Do yourself only what dispatching needs: briefs, states, and short reads of reports and screens.
+- **Decisions go into the brief.** When the user decides something about a task while talking to you (scope, a chosen option, a deferred step and what triggers it), append it at once, dated, to a `## Decisions` section of that task's `task.md`, before you pass it on to the worker. A compacted conversation or a new dispatcher then loses nothing.
 
 ## Paths
 

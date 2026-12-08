@@ -44,10 +44,24 @@ runner_name() {
 has_runner() { [ "$(runner_name)" != none ] && [ -x "$SKILL_DIR/scripts/runner-$(runner_name)" ]; }
 runner() { "$SKILL_DIR/scripts/runner-$(runner_name)" "$@"; }
 watch_get() { jq -r --arg k "$1" ".[\$k]$2" "$WATCH"; }
+# Every change to watch.json holds this lock, so evaluations running in parallel do not lose each other's updates.
+with_watch_lock() {
+    local i=0
+    until mkdir "$PRW/.watch.lock" 2>/dev/null; do
+        i=$((i + 1)); [ "$i" -lt 300 ] || die "watch.json is locked ($PRW/.watch.lock); remove it if no prw is running"
+        sleep 0.1
+    done
+    local rc=0; "$@" || rc=$?
+    rmdir "$PRW/.watch.lock"; return "$rc"
+}
+watch_edit() { # jq program for the whole file, jq args...
+    local prog=$1; shift
+    local tmp; tmp=$(mktemp "$PRW/.watch.XXXXXX")
+    jq "$@" "$prog" "$WATCH" >"$tmp" && mv "$tmp" "$WATCH"
+}
 watch_set() { # key, jq filter applied to the entry, extra jq args...
     local k=$1 f=$2; shift 2
-    local tmp; tmp=$(mktemp "$PRW/.watch.XXXXXX")
-    jq --arg k "$k" "$@" ".[\$k] |= ($f)" "$WATCH" >"$tmp" && mv "$tmp" "$WATCH"
+    with_watch_lock watch_edit ".[\$k] |= ($f)" --arg k "$k" "$@"
 }
 
 # owner/repo#n, or a GitHub PR URL -> owner/repo#n
@@ -154,19 +168,18 @@ add_one() {
     mark=$(jq -r --argjson me "$(conf .me)" "$ITEMS | map(select(.author as \$a | \$me | index(\$a))) | map(.ts) | max // \"\"" <<<"$snap")
     head=$(jq -r --argjson me "$(conf .me)" '[.reviews.nodes[] | select(.author.login as $a | $me | index($a))] | last | .commit.oid // empty' <<<"$snap")
     [ "$role" = reviewed ] || head=$(jq -r .headRefOid <<<"$snap")
-    local tmp; tmp=$(mktemp "$PRW/.watch.XXXXXX")
-    jq --arg k "$k" --arg role "$role" --arg t "$(now)" --arg mark "$mark" --arg head "$head" \
-       --arg st "$(jq -r .state <<<"$snap")" --argjson here "$( [ "${PRW_ADD_HERE:-}" = 1 ] && has_runner && runner current-session || echo '{}')" '
+    with_watch_lock watch_edit '
         .[$k] = {role:$role, added:$t, seen:{state:$st}, evaluated:{head:$head, watermark:$mark},
                  notified:{}, pw_sessions:[]}
         | if $here.id then .[$k].session = ($here + {source:"added-in-session"}) else . end' \
-       "$WATCH" >"$tmp" && mv "$tmp" "$WATCH"
+       --arg k "$k" --arg role "$role" --arg t "$(now)" --arg mark "$mark" --arg head "$head" \
+       --arg st "$(jq -r .state <<<"$snap")" --argjson here "$( [ "${PRW_ADD_HERE:-}" = 1 ] && has_runner && runner current-session || echo '{}')"
     echo "$k added as $role"
     [ "$role" = watch ] && echo "  neither mine nor reviewed by me: only notified; 'prw role $k reviewed' to evaluate it"
     return 0
 }
 
-cmd_remove() { init; for a in "$@"; do local k; k=$(pr_key "$a"); local tmp; tmp=$(mktemp "$PRW/.watch.XXXXXX"); jq --arg k "$k" 'del(.[$k])' "$WATCH" >"$tmp" && mv "$tmp" "$WATCH"; echo "$k removed"; done; }
+cmd_remove() { init; for a in "$@"; do local k; k=$(pr_key "$a"); with_watch_lock watch_edit 'del(.[$k])' --arg k "$k"; echo "$k removed"; done; }
 cmd_role() { init; local k; k=$(pr_key "$1"); watch_set "$k" '.role = $r' --arg r "$2"; echo "$k role=$2"; }
 cmd_bind() { init; local k; k=$(pr_key "$1"); watch_set "$k" '.session = {id:$s, cwd:$c, source:"bound"}' --arg s "$2" --arg c "${3:-}"; echo "$k bound to session $2"; }
 cmd_list() { init; jq -r 'to_entries[] | "\(.key)\t\(.value.role)\tevaluated:\(.value.evaluated.watermark // "-")\tsession:\(.value.session.id // "-")"' "$WATCH"; }

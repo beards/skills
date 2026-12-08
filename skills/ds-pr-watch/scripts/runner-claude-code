@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Claude Code runner for ds-pr-watch: an Enhancement, used by `prw` only when the `claude` CLI is present.
+# Every runner-<name> script answers the same commands:
+#   available                       exit 0 when this runner can run here
+#   env                             names of environment variables a scheduled run must keep
+#   current-session                 {"id","cwd"} of the agent session running this command, or {}
+#   usage                           {"five_hour":pct,"seven_day":pct} of plan usage, or {} when unknown
+#   find-session URL [EXCLUDE_ID…]  {"id","cwd","tokens","source"} of the session that worked on the PR, or {}
+#   run                             one headless evaluation. Prompt on stdin; env RUN_CWD, RUN_MODE (manual|scheduled),
+#                                   RUN_SESSION (session to fork, may be empty), RUN_DIRS (extra readable dirs, one per line).
+#                                   Prints {"ok":bool,"session_id","result"}.
+set -euo pipefail
+
+CC_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"   # Claude Code's own config dir: transcripts live here
+
+transcript_of() { ls "$CC_DIR"/projects/*/"$1".jsonl 2>/dev/null | head -1; }
+transcript_tokens() { jq -s '[.[] | select(.type=="assistant" and .message.usage) | .message.usage | (.input_tokens + (.cache_read_input_tokens//0) + (.cache_creation_input_tokens//0))] | last // 0' "$1"; }
+transcript_cwd() { jq -r 'select(.cwd) | .cwd' "$1" | tail -1; }
+
+case "${1:-}" in
+available)
+    command -v claude >/dev/null ;;
+
+env)
+    echo CLAUDE_CONFIG_DIR ;;
+
+current-session)
+    # Claude Code puts the session id in the Bash tool's environment (not documented; used when present).
+    if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then jq -n --arg id "$CLAUDE_CODE_SESSION_ID" --arg cwd "$PWD" '{id:$id, cwd:$cwd}'; else echo '{}'; fi ;;
+
+usage)
+    # A one-turn headless run; its stream-json output carries a rate_limit_event with both plan windows
+    # (seen on Claude Code 2.1.339, not documented). Anything unreadable reports {}.
+    tmpd=$(mktemp -d)
+    ev=$(cd "$tmpd" && claude -p "Reply with: ok" --model haiku --max-turns 1 --no-session-persistence \
+            --output-format stream-json --verbose 2>/dev/null \
+        | jq -c 'select(.type=="rate_limit_event") | .rate_limit_info.unifiedWindows' | tail -1 || true)
+    rmdir "$tmpd" 2>/dev/null || true
+    jq -c 'if (.five_hour.utilization? and .seven_day.utilization?)
+           then {five_hour:(.five_hour.utilization*100|floor), seven_day:(.seven_day.utilization*100|floor)} else {} end' \
+        <<<"${ev:-null}" 2>/dev/null || echo '{}' ;;
+
+find-session)
+    # Claude Code's own PR link (written when Claude creates a PR), else the transcript that mentions the PR most.
+    url=$2; shift 2; excl=" $* ${CLAUDE_CODE_SESSION_ID:-} "
+    excluded() { [[ "$excl" == *" $(basename "$1" .jsonl) "* ]]; }
+    cand="" src=""
+    while read -r f; do [ -n "$f" ] && ! excluded "$f" && { cand=$f; src=pr-link; break; }; done \
+        < <(grep -l -F "\"prUrl\":\"$url\"" "$CC_DIR"/projects/*/*.jsonl 2>/dev/null | xargs ls -t 2>/dev/null || true)
+    if [ -z "$cand" ]; then
+        while read -r f; do [ -n "$f" ] && ! excluded "$f" && { cand=$f; src=mentions; break; }; done \
+            < <(grep -c -F "$url" "$CC_DIR"/projects/*/*.jsonl 2>/dev/null | awk -F: '$NF>0' \
+                | while IFS= read -r l; do f=${l%:*}; printf '%s\t%s\t%s\n' "${l##*:}" "$(stat -f %m "$f" 2>/dev/null || stat -c %Y "$f")" "$f"; done \
+                | sort -t$'\t' -k1,1nr -k2,2nr | cut -f3)
+    fi
+    [ -n "$cand" ] || { echo '{}'; exit 0; }
+    cwd=$(transcript_cwd "$cand")
+    [ -d "$cwd" ] || { echo '{}'; exit 0; }
+    jq -n --arg id "$(basename "$cand" .jsonl)" --arg cwd "$cwd" --argjson t "$(transcript_tokens "$cand")" --arg s "$src" \
+        --arg tr "$cand" '{id:$id, cwd:$cwd, tokens:$t, source:$s, transcript:$tr}' ;;
+
+run)
+    prompt=$(cat)
+    args=(-p "$prompt" --output-format json)
+    while IFS= read -r d; do [ -n "$d" ] && args+=(--add-dir "$d"); done <<<"${RUN_DIRS:-}"
+    [ -n "${RUN_SESSION:-}" ] && args+=(--resume "$RUN_SESSION" --fork-session)
+    deny=("Bash(gh pr comment *)" "Bash(gh pr review *)" "Bash(gh pr merge *)" "Bash(gh pr close *)" "Bash(gh pr edit *)"
+          "Bash(gh issue *)" "Bash(gh api * -X *)" "Bash(gh api * --method *)" "Bash(gh api graphql *mutation*)"
+          "Bash(git commit *)" "Bash(git push *)" "Bash(git reset *)" "Bash(git rebase *)" "Bash(git checkout *)")
+    if [ "${RUN_MODE:-manual}" = scheduled ]; then
+        args+=(--permission-mode dontAsk --allowedTools Read Grep Glob "Bash(gh pr view *)" "Bash(gh pr diff *)" "Bash(gh api *)"
+               "Bash(git log *)" "Bash(git diff *)" "Bash(git show *)" "Bash(git fetch *)" "Bash(git rev-parse *)" "Bash(git -C *)" "Bash(jq *)")
+    else
+        args+=(--permission-mode auto)
+    fi
+    args+=(--disallowedTools "${deny[@]}")
+    out=$(cd "${RUN_CWD:-$PWD}" && claude "${args[@]}" </dev/null) || true
+    jq -c '{ok:(.is_error|not), session_id, result}' <<<"$out" 2>/dev/null \
+        || jq -n --arg o "$(tail -c 4000 <<<"$out")" '{ok:false, session_id:null, result:$o}' ;;
+
+*)
+    echo "runner-claude-code: unknown command '${1:-}'" >&2; exit 2 ;;
+esac

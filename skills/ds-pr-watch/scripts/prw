@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# prw: state, cheap checks, usage gate, session lookup and evaluation runs for ds-pr-watch.
-# Needs bash, gh, jq; `evaluate`, `usage` and `run-scheduled` also need the claude CLI.
+# prw: state, cheap checks and evaluation bookkeeping for ds-pr-watch. Needs bash, gh and jq.
+# Headless evaluation, the usage gate and session lookup are Enhancements provided by a runner
+# (scripts/runner-<name>); without one, the agent evaluates in its own session (prw news / mark-evaluated).
 # Run `prw help` for the commands.
 set -euo pipefail
 
 SKILL_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
 SELF="$SKILL_DIR/scripts/prw"
-CFG_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-PRW="${PR_WATCH_DIR:-$CFG_DIR/pr-watch}"
+PRW="${PR_WATCH_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/ds-pr-watch}"
 CONFIG="$PRW/config.json"
 WATCH="$PRW/watch.json"
 INBOX="$PRW/inbox.md"
@@ -26,12 +26,23 @@ init() {
             me: (if $me == "" then [] else [$me] end),
             gh_account_by_owner: {}, clones: {}, ignore_authors: [],
             auto_add_mine: true, max_5h_pct: 40, max_7d_pct: 90,
-            resume_max_tokens: 150000, report_language: "English"
+            runner: "auto", resume_max_tokens: 150000, report_language: "English"
         }' >"$CONFIG"
     fi
     [ -f "$WATCH" ] || echo '{}' >"$WATCH"
 }
 conf() { jq -r "$1" "$CONFIG"; }
+
+# The runner: config "runner" names scripts/runner-<name>; "auto" takes the first available one; "none" disables.
+runner_name() {
+    local r; r=$(conf '.runner // "auto"')
+    if [ "$r" = auto ]; then
+        for f in "$SKILL_DIR"/scripts/runner-*; do [ -x "$f" ] && "$f" available && { echo "${f##*/runner-}"; return; }; done
+        echo none
+    else echo "$r"; fi
+}
+has_runner() { [ "$(runner_name)" != none ] && [ -x "$SKILL_DIR/scripts/runner-$(runner_name)" ]; }
+runner() { "$SKILL_DIR/scripts/runner-$(runner_name)" "$@"; }
 watch_get() { jq -r --arg k "$1" ".[\$k]$2" "$WATCH"; }
 watch_set() { # key, jq filter applied to the entry, extra jq args...
     local k=$1 f=$2; shift 2
@@ -145,10 +156,10 @@ add_one() {
     [ "$role" = reviewed ] || head=$(jq -r .headRefOid <<<"$snap")
     local tmp; tmp=$(mktemp "$PRW/.watch.XXXXXX")
     jq --arg k "$k" --arg role "$role" --arg t "$(now)" --arg mark "$mark" --arg head "$head" \
-       --arg st "$(jq -r .state <<<"$snap")" --arg sid "$( [ "${PRW_ADD_HERE:-}" = 1 ] && echo "${CLAUDE_CODE_SESSION_ID:-}")" --arg cwd "$PWD" '
+       --arg st "$(jq -r .state <<<"$snap")" --argjson here "$( [ "${PRW_ADD_HERE:-}" = 1 ] && has_runner && runner current-session || echo '{}')" '
         .[$k] = {role:$role, added:$t, seen:{state:$st}, evaluated:{head:$head, watermark:$mark},
                  notified:{}, pw_sessions:[]}
-        | if $sid != "" then .[$k].session = {id:$sid, cwd:$cwd, source:"added-in-session"} else . end' \
+        | if $here.id then .[$k].session = ($here + {source:"added-in-session"}) else . end' \
        "$WATCH" >"$tmp" && mv "$tmp" "$WATCH"
     echo "$k added as $role"
     [ "$role" = watch ] && echo "  neither mine nor reviewed by me: only notified; 'prw role $k reviewed' to evaluate it"
@@ -199,124 +210,122 @@ cmd_check() {
     [ "$n" -gt 0 ] || [ "$quiet" = 1 ] || echo "no news"
 }
 
-# usage: prints "5h=N 7d=N"; exit 0 under both limits, 1 over, 2 unknown.
+# usage: prints "5h=N 7d=N"; exit 0 under both limits, 1 over, 2 unknown (no runner, or it cannot tell).
 cmd_usage() {
     init
-    local tmpd ev h d
-    tmpd=$(mktemp -d)
-    ev=$(cd "$tmpd" && claude -p "Reply with: ok" --model haiku --max-turns 1 --no-session-persistence \
-            --output-format stream-json --verbose 2>/dev/null \
-        | jq -c 'select(.type=="rate_limit_event") | .rate_limit_info.unifiedWindows' | tail -1 || true)
-    rmdir "$tmpd" 2>/dev/null || true
-    h=$(jq -r '.five_hour.utilization // empty | . * 100 | floor' <<<"${ev:-null}" 2>/dev/null || true)
-    d=$(jq -r '.seven_day.utilization // empty | . * 100 | floor' <<<"${ev:-null}" 2>/dev/null || true)
+    local u h d
+    u=$(has_runner && runner usage || echo '{}')
+    h=$(jq -r '.five_hour // empty' <<<"$u"); d=$(jq -r '.seven_day // empty' <<<"$u")
     if [ -z "$h" ] || [ -z "$d" ]; then echo "5h=? 7d=?"; return 2; fi
     echo "5h=$h 7d=$d"
     [ "$h" -lt "$(conf .max_5h_pct)" ] && [ "$d" -lt "$(conf .max_7d_pct)" ] || return 1
 }
 
-transcript_of() { ls "$CFG_DIR"/projects/*/"$1".jsonl 2>/dev/null | head -1; }
-transcript_tokens() { jq -s '[.[] | select(.type=="assistant" and .message.usage) | .message.usage | (.input_tokens + (.cache_read_input_tokens//0) + (.cache_creation_input_tokens//0))] | last // 0' "$1"; }
-transcript_cwd() { jq -r 'select(.cwd) | .cwd' "$1" | tail -1; }
-
-# find-session PR: prints JSON {id,cwd,tokens,source} or {} when none fits.
+# find-session PR: the session an evaluation would continue from, as JSON, or {} when none fits.
 cmd_find_session() {
     init
-    local k url excl cand="" src=""
-    k=$(pr_key "$1"); url=$(key_url "$k")
-    excl=$(jq -r --arg k "$k" '[.[$k].pw_sessions[]?] + [env.CLAUDE_CODE_SESSION_ID // empty] | join(" ")' "$WATCH")
-    excluded() { local id; id=$(basename "$1" .jsonl); [[ " $excl " == *" $id "* ]]; }
-    local rec; rec=$(watch_get "$k" '.session.id // empty')
-    if [ -n "$rec" ] && [ -n "$(transcript_of "$rec")" ]; then cand=$(transcript_of "$rec"); src=$(watch_get "$k" .session.source); fi
-    if [ -z "$cand" ]; then # Claude Code's own PR link, written when Claude creates the PR
-        while read -r f; do excluded "$f" || { cand=$f; src=pr-link; break; }; done \
-            < <(grep -l -F "\"prUrl\":\"$url\"" "$CFG_DIR"/projects/*/*.jsonl 2>/dev/null | xargs ls -t 2>/dev/null)
-    fi
-    if [ -z "$cand" ]; then # most mentions of the PR URL, newest first on ties
-        while read -r f; do excluded "$f" || { cand=$f; src=mentions; break; }; done \
-            < <(grep -c -F "$url" "$CFG_DIR"/projects/*/*.jsonl 2>/dev/null | awk -F: '$NF>0' \
-                | while IFS= read -r l; do f=${l%:*}; printf '%s\t%s\t%s\n' "${l##*:}" "$(stat -f %m "$f")" "$f"; done \
-                | sort -t$'\t' -k1,1nr -k2,2nr | cut -f3)
-    fi
-    [ -n "$cand" ] || { echo '{}'; return; }
-    local cwd; cwd=$(transcript_cwd "$cand")
-    [ -d "$cwd" ] || { echo '{}'; return; }
-    jq -n --arg id "$(basename "$cand" .jsonl)" --arg cwd "$cwd" --argjson t "$(transcript_tokens "$cand")" --arg s "$src" \
-        '{id:$id, cwd:$cwd, tokens:$t, source:$s}'
+    local k s
+    k=$(pr_key "$1")
+    has_runner || { echo '{}'; return; }
+    s=$(watch_get "$k" '.session // empty | select(.id != null)')
+    if [ -n "$s" ] && [ -d "$(jq -r '.cwd // ""' <<<"$s")" ]; then echo "$s"; return; fi
+    # shellcheck disable=SC2046
+    runner find-session "$(key_url "$k")" $(jq -r --arg k "$k" '.[$k].pw_sessions[]?' "$WATCH")
 }
 
-# evaluate PR [--scheduled]: runs one evaluation with claude -p, writes the report, prints one line.
+# Context for one evaluation: writes the news file, prints JSON {key,role,url,news,previous_report,code_review_state,clone,reference}.
+eval_context() {
+    local k=$1 snap news ts slug dir newsf prev clone state_dir="" role
+    role=$(watch_get "$k" .role)
+    snap=$(fetch_pr "$k"); news=$(news_for "$k" "$snap")
+    ts=$(date -u +%Y%m%dT%H%M%SZ); slug=$(key_slug "$k"); dir="$PRW/reports/$slug"; mkdir -p "$dir"
+    newsf="$PRW/runs/$slug-$ts.news.json"; echo "$news" >"$newsf"
+    prev=$(ls -t "$dir"/*.md 2>/dev/null | head -1 || true)
+    clone=$(jq -r --arg r "${k%%#*}" '.clones[$r] // empty' "$CONFIG")
+    if [ -n "$clone" ]; then
+        local cr; cr="$(git -C "$clone" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/ds-code-review/pr-$(key_num "$k")"
+        [ -f "$cr/state.md" ] && state_dir=$cr
+    fi
+    jq -n --arg k "$k" --arg role "$role" --arg url "$(key_url "$k")" --arg news "$newsf" --arg prev "$prev" \
+        --arg st "$state_dir" --arg clone "$clone" --arg ref "$SKILL_DIR/references/evaluate-$role.md" \
+        --arg report "$dir/$ts.md" --arg lang "$(conf .report_language)" \
+        '{key:$k, role:$role, url:$url, news:$news, previous_report:$prev, code_review_state:$st, clone:$clone,
+          reference:$ref, report:$report, report_language:$lang}'
+}
+
+# news PR: for an agent evaluating in its own session. Prints the context JSON; the agent follows
+# `reference`, writes the report to `report`, then runs `prw mark-evaluated PR NEWS_FILE REPORT`.
+cmd_news() {
+    init
+    local k; k=$(pr_key "$1")
+    [ "$(watch_get "$k" .role)" != null ] || die "$k is not watched"
+    eval_context "$k"
+}
+
+# mark-evaluated PR NEWS_FILE [REPORT]: move the PR's evaluated mark to what NEWS_FILE saw.
+cmd_mark_evaluated() {
+    init
+    local k; k=$(pr_key "$1")
+    [ -f "$2" ] || die "no news file $2"
+    watch_set "$k" '.evaluated = {head:$h, watermark:$w, at:$t, report:$r} | .notified = {}' \
+        --arg h "$(jq -r .head "$2")" --arg w "$(jq -r .watermark "$2")" --arg t "$(now)" --arg r "${3:-}"
+    log "evaluated $k ${3:-}"
+    echo "$k: evaluated mark moved"
+}
+
+# evaluate PR [--scheduled]: one headless evaluation through the runner (an Enhancement); writes the report, prints one line.
 cmd_evaluate() {
     init
     local k mode=manual
     for a in "$@"; do case $a in --scheduled) mode=scheduled ;; *) k=$(pr_key "$a") ;; esac; done
     [ -n "${k:-}" ] || die "evaluate: give a PR"
-    local role snap news ts slug dir newsf prev clone state_dir="" sess sid="" cwd tokens
-    role=$(watch_get "$k" .role)
+    local role; role=$(watch_get "$k" .role)
     [ "$role" != null ] || die "$k is not watched"
     [ "$role" != watch ] || { echo "$k: role 'watch' is only notified, not evaluated"; return; }
-    snap=$(fetch_pr "$k"); news=$(news_for "$k" "$snap")
-    ts=$(date -u +%Y%m%dT%H%M%SZ); slug=$(key_slug "$k"); dir="$PRW/reports/$slug"; mkdir -p "$dir"
-    newsf="$PRW/runs/$slug-$ts.news.json"; jq '. + {snapshot_url: .url}' <<<"$news" >"$newsf"
-    prev=$(ls -t "$dir"/*.md 2>/dev/null | head -1 || true)
-    clone=$(jq -r --arg r "${k%%#*}" '.clones[$r] // empty' "$CONFIG")
-    if [ -n "$clone" ]; then
-        local cr="$(git -C "$clone" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/ds-code-review/pr-$(key_num "$k")"
-        [ -f "$cr/state.md" ] && state_dir=$cr
-    fi
+    has_runner || die "no headless runner here; evaluate in this session: prw news $k, follow its reference, then prw mark-evaluated"
+    local ctx sess sid="" cwd transcript="" out ok rsid report
+    ctx=$(eval_context "$k"); report=$(jq -r .report <<<"$ctx")
+    cwd=$(jq -r '.clone | select(. != "") // empty' <<<"$ctx"); cwd=${cwd:-$PWD}
     sess=$(cmd_find_session "$k")
-    cwd=${clone:-$PWD}
-    if [ "$(jq -r '.id // empty' <<<"$sess")" != "" ]; then
-        tokens=$(jq -r .tokens <<<"$sess")
-        if [ "$tokens" -le "$(conf .resume_max_tokens)" ]; then
+    if [ -n "$(jq -r '.id // empty' <<<"$sess")" ]; then
+        if [ "$(jq -r '.tokens // 0' <<<"$sess")" -le "$(conf .resume_max_tokens)" ]; then
             sid=$(jq -r .id <<<"$sess"); cwd=$(jq -r .cwd <<<"$sess")
-            watch_set "$k" '.session = {id:$s, cwd:$c, source:$src}' --arg s "$sid" --arg c "$cwd" --arg src "$(jq -r .source <<<"$sess")"
+            watch_set "$k" '.session = $s' --argjson s "$sess"
+        else
+            transcript=$(jq -r '.transcript // empty' <<<"$sess")
         fi
     fi
-    local ref="$SKILL_DIR/references/evaluate-$role.md"
-    local prompt
-    prompt="ds-pr-watch evaluation run ($mode). Follow $ref exactly.
-PR: $(key_url "$k")
-News since the last evaluation (JSON): $newsf
-Previous pr-watch report: ${prev:-none}
-ds-code-review state for this PR: ${state_dir:-none}
-Local clone: ${clone:-none}
-Original session transcript (grep it, do not read it whole): $( [ -n "$sid" ] && echo "this conversation" || { t=$(jq -r '.id // empty' <<<"$sess"); [ -n "$t" ] && transcript_of "$t" || echo none; })
-Write the report in ${REPORT_LANG:-$(conf .report_language)}. Your final message is the report itself, in markdown, and nothing else."
-    local args=(-p "$prompt" --output-format json --add-dir "$SKILL_DIR" "$PRW")
-    [ -n "$clone" ] && [ "$clone" != "$cwd" ] && args+=(--add-dir "$clone")
-    [ -n "$state_dir" ] && args+=(--add-dir "$state_dir")
-    [ -n "$sid" ] && args+=(--resume "$sid" --fork-session)
-    local deny=("Bash(gh pr comment *)" "Bash(gh pr review *)" "Bash(gh pr merge *)" "Bash(gh pr close *)" "Bash(gh pr edit *)"
-                "Bash(gh issue *)" "Bash(gh api * -X *)" "Bash(gh api * --method *)" "Bash(gh api graphql *mutation*)"
-                "Bash(git commit *)" "Bash(git push *)" "Bash(git reset *)" "Bash(git rebase *)" "Bash(git checkout *)")
-    if [ "$mode" = scheduled ]; then
-        args+=(--permission-mode dontAsk --allowedTools Read Grep Glob "Bash(gh pr view *)" "Bash(gh pr diff *)" "Bash(gh api *)"
-               "Bash(git log *)" "Bash(git diff *)" "Bash(git show *)" "Bash(git fetch *)" "Bash(git rev-parse *)" "Bash(git -C *)" "Bash(jq *)")
-    else
-        args+=(--permission-mode auto)
-    fi
-    args+=(--disallowedTools "${deny[@]}")
-    local out report="$dir/$ts.md" rsid ok
-    out=$(cd "$cwd" && claude "${args[@]}" </dev/null) || true
+    out=$(RUN_CWD="$cwd" RUN_MODE="$mode" RUN_SESSION="$sid" \
+          RUN_DIRS="$(printf '%s\n' "$SKILL_DIR" "$PRW" "$(jq -r .clone <<<"$ctx")" "$(jq -r .code_review_state <<<"$ctx")")" \
+          runner run <<EOF
+ds-pr-watch evaluation run ($mode). Follow $(jq -r .reference <<<"$ctx") exactly.
+PR: $(jq -r .url <<<"$ctx")
+News since the last evaluation (JSON): $(jq -r .news <<<"$ctx")
+Previous pr-watch report: $(jq -r '.previous_report | select(. != "") // "none"' <<<"$ctx")
+ds-code-review state for this PR: $(jq -r '.code_review_state | select(. != "") // "none"' <<<"$ctx")
+Local clone: $(jq -r '.clone | select(. != "") // "none"' <<<"$ctx")
+Earlier session transcript (grep it, do not read it whole): ${transcript:-$([ -n "$sid" ] && echo "this conversation" || echo none)}
+Write the report in $(jq -r .report_language <<<"$ctx"). Your final message is the report itself, in markdown, and nothing else.
+EOF
+    ) || true
+    ok=$(jq -r 'if .ok then "ok" else "error" end' <<<"$out" 2>/dev/null || echo error)
     rsid=$(jq -r '.session_id // empty' <<<"$out" 2>/dev/null || true)
-    ok=$(jq -r 'if .is_error then "error" else "ok" end' <<<"$out" 2>/dev/null || echo error)
     {
-        echo "<!-- ds-pr-watch | $k | $mode | $(now) -->"
-        echo "> PR: $(key_url "$k") · role: $role · base session: ${sid:-none (fresh)} · continue: \`cd $cwd && claude --resume ${rsid:-?}\`"
+        echo "<!-- ds-pr-watch | $k | $mode | runner $(runner_name) | $(now) -->"
+        echo "> PR: $(jq -r .url <<<"$ctx") · role: $role · continued from session: ${sid:-none (fresh)} · evaluation session: ${rsid:-?} (in $cwd)"
         echo
-        if [ "$ok" = ok ]; then jq -r .result <<<"$out"; else echo "**Evaluation failed.**"; echo '```'; echo "$out" | tail -c 4000; echo '```'; fi
+        if [ "$ok" = ok ]; then jq -r .result <<<"$out"; else echo "**Evaluation failed.**"; echo '```'; jq -r '.result // .' <<<"$out" 2>/dev/null | tail -c 4000; echo '```'; fi
     } >"$report"
     [ -n "$rsid" ] && watch_set "$k" '.pw_sessions += [$s]' --arg s "$rsid"
-    if [ "$ok" = ok ]; then
-        watch_set "$k" '.evaluated = {head:$h, watermark:$w, at:$t, report:$r} | .notified = {}' \
-            --arg h "$(jq -r .head <<<"$news")" --arg w "$(jq -r .watermark <<<"$news")" --arg t "$(now)" --arg r "$report"
-    fi
+    [ "$ok" = ok ] && cmd_mark_evaluated "$k" "$(jq -r .news <<<"$ctx")" "$report" >/dev/null
     log "evaluate $k $mode $ok session=${rsid:-none} base=${sid:-fresh}"
-    echo "$k: evaluation $ok ($(jq '.new|length' <<<"$news") new, base session ${sid:-fresh}) -> $report"
+    echo "$k: evaluation $ok ($(jq '.new|length' "$(jq -r .news <<<"$ctx")") new, continued from ${sid:-a fresh session}) -> $report"
 }
 
-notify() { command -v osascript >/dev/null && osascript -e "display notification \"$(printf '%s' "$1" | tr '"' "'")\" with title \"ds-pr-watch\"" >/dev/null 2>&1 || true; }
+notify() {
+    if command -v osascript >/dev/null; then osascript -e "display notification \"$(printf '%s' "$1" | tr '"' "'")\" with title \"ds-pr-watch\"" >/dev/null 2>&1 || true
+    elif command -v notify-send >/dev/null; then notify-send ds-pr-watch "$1" || true; fi
+}
 
 cmd_run_scheduled() {
     init
@@ -328,7 +337,7 @@ cmd_run_scheduled() {
     [ "$n" -gt 0 ] || return 0
     u=$(cmd_usage) || rc=$?
     log "scheduled: $n PR(s) with news, usage $u (gate rc=$rc)"
-    if [ "$rc" = 0 ]; then
+    if [ "$rc" = 0 ] && has_runner; then
         local lines=""
         while read -r k; do lines+="$(cmd_evaluate "$k" --scheduled)"$'\n'; done < <(jq -r '.[] | select(.role != "watch") | .key' <<<"$pending")
         notify "Evaluated $n PR(s); reports in $PRW/reports"
@@ -360,8 +369,8 @@ cmd_schedule() {
   <key>ProgramArguments</key><array><string>$SELF</string><string>run-scheduled</string></array>
   <key>EnvironmentVariables</key><dict>
     <key>PATH</key><string>$PATH</string>
-$( [ -n "${CLAUDE_CONFIG_DIR:-}" ] && printf '    <key>CLAUDE_CONFIG_DIR</key><string>%s</string>\n' "$CLAUDE_CONFIG_DIR" )
-$( [ -n "${PR_WATCH_DIR:-}" ] && printf '    <key>PR_WATCH_DIR</key><string>%s</string>\n' "$PR_WATCH_DIR" )
+    <key>PR_WATCH_DIR</key><string>$PRW</string>
+$(for v in $(conf '.schedule_env // [] | .[]') $(has_runner && runner env); do [ -n "${!v:-}" ] && printf '    <key>%s</key><string>%s</string>\n' "$v" "${!v}"; done)
   </dict>
   <key>StartInterval</key><integer>${2:-18000}</integer>
   <key>StandardOutPath</key><string>$PRW/launchd.log</string>
@@ -391,8 +400,10 @@ prw bind PR SESSION_ID [CWD]   pin the session that evaluations continue from
 prw list
 prw check [--quiet] [PR...]    zero-token check; lines for PRs with news; writes inbox.md
 prw usage                      5h/7d usage; exit 0 under limits, 1 over, 2 unknown
-prw find-session PR            the session an evaluation would fork from
-prw evaluate PR [--scheduled]  run one evaluation, write the report
+prw news PR                    context for evaluating in this session (news file, reference, report path)
+prw mark-evaluated PR NEWS [REPORT]  after evaluating in this session
+prw find-session PR            the session a runner would continue from (runner only)
+prw evaluate PR [--scheduled]  one headless evaluation through the runner
 prw run-scheduled              what the schedule runs
 prw schedule install [secs] | remove | status
 State: $PRW
@@ -403,7 +414,7 @@ sub=${1:-help}; shift || true
 case $sub in
     add) cmd_add "$@" ;; remove) cmd_remove "$@" ;; role) cmd_role "$@" ;; bind) cmd_bind "$@" ;;
     list) cmd_list ;; check) cmd_check "$@" ;; usage) cmd_usage ;;
-    find-session) cmd_find_session "$@" ;; evaluate) cmd_evaluate "$@" ;;
+    find-session) cmd_find_session "$@" ;; news) cmd_news "$@" ;; mark-evaluated) cmd_mark_evaluated "$@" ;; evaluate) cmd_evaluate "$@" ;;
     run-scheduled) cmd_run_scheduled ;; schedule) cmd_schedule "$@" ;;
     help|-h|--help) cmd_help ;; *) die "unknown command: $sub (prw help)" ;;
 esac

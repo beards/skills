@@ -338,11 +338,21 @@ cmd_run_scheduled() {
     u=$(cmd_usage) || rc=$?
     log "scheduled: $n PR(s) with news, usage $u (gate rc=$rc)"
     if [ "$rc" = 0 ] && has_runner; then
-        local lines=""
-        while read -r k; do lines+="$(cmd_evaluate "$k" --scheduled)"$'\n'; done < <(jq -r '.[] | select(.role != "watch") | .key' <<<"$pending")
-        notify "Evaluated $n PR(s); reports in $PRW/reports"
-        [ -n "$lines" ] && log "$lines"
-    else
+        # Usage is read again before every evaluation after the first, so one run with many PRs
+        # stops at the limit; the PRs left over are only notified.
+        local done_n=0 k
+        for k in $(jq -r '.[] | select(.role != "watch") | .key' <<<"$pending"); do
+            if [ "$done_n" -gt 0 ]; then
+                rc=0; u=$(cmd_usage) || rc=$?
+                [ "$rc" = 0 ] || { log "scheduled: stopped after $done_n evaluation(s), usage $u"; break; }
+            fi
+            log "$(cmd_evaluate "$k" --scheduled)"
+            done_n=$((done_n + 1))
+            pending=$(jq --arg k "$k" 'map(select(.key != $k))' <<<"$pending")
+        done
+        [ "$done_n" -gt 0 ] && notify "Evaluated $done_n PR(s); reports in $PRW/reports"
+    fi
+    if [ "$(jq length <<<"$pending")" -gt 0 ]; then
         # Notify only about news not notified before; evaluated marks stay put.
         local fresh
         fresh=$(jq -c --slurpfile w "$WATCH" '[.[] | select((.watermark > ($w[0][.key].notified.watermark // "")) or (.head_moved and .head != ($w[0][.key].notified.head // "")))]' <<<"$pending")

@@ -87,6 +87,7 @@ Before every send to a worker, in order:
   2. `done` or `idle`: read the report if it is newer than the brief, and give the user its outcome in one or two lines plus the path. No current report: read the last screen and summarise that instead.
   3. `blocked`: read the screen, then put the exact question to the user.
   4. error or exit: say so with the last lines of output.
+- **Keep the open reports in view.** A report is open from the time you relay it until the user has answered what it asks of them. End every message to the user that relays news, or asks them to decide something, with the paths of all open reports, one per line, so the user never has to scroll back through a long conversation to find one. Drop a path once the user has dealt with it.
 - **Status on request**: one line per task: name, state, whether the user holds it, and the report path if one is current.
 - **"What is left?"**: give the task status, then run the cheap check mode of any installed skill or project instruction that tracks pull requests for new activity. Report one line per PR with news and ask whether to start a worker to handle them; do not evaluate them yourself.
 

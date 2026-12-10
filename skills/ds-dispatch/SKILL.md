@@ -45,6 +45,7 @@ Commands return JSON; read IDs and states from the responses instead of predicti
 - **Reports live on disk.** A worker writes its full report to a file; you relay a short verdict and the path. Never paste a long worker transcript into the conversation.
 - **Do not end a worker or close a workspace you did not create** unless the user asks.
 - **Delegate, do not do.** Your context has to outlast many tasks. Reading code, investigating, checking state across repos and explaining a change in depth are a worker's job: start a task or send it to the task's worker, then relay the conclusion. Do yourself only what dispatching needs: briefs, states, and short reads of reports and screens.
+- **Delegate to workers, not to in-session subagents.** Hand anything longer than a quick lookup to a worker, even a one-off read-only job. An in-session subagent does not appear in Herdr, so the user cannot watch it, open it or take it over. It cannot be resumed once it ends, and some harnesses refuse to let it write report files, so its output comes back through your context.
 - **Decisions go into the brief.** When the user decides something about a task while talking to you (scope, a chosen option, a deferred step and what triggers it), append it at once, dated, to a `## Decisions` section of that task's `task.md`, before you pass it on to the worker. A compacted conversation or a new dispatcher then loses nothing.
 
 ## Paths

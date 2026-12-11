@@ -23,7 +23,7 @@ The installed CLI is the authority for syntax: `hc --help`, `hc <command> --help
 
 | Step | core (`hc`) | tui (`herdr`) |
 | ---- | ----------- | ------------- |
-| Start worker | `hc run --bg --outlive-parent --name N --cwd DIR -- [env …] <agent>` | `herdr workspace create --cwd DIR --label N --no-focus [--env K=V]`, then `herdr agent start N --kind <kind> --pane <root_pane.pane_id>` |
+| Start worker | `hc run --bg --outlive-parent --keep --name N --cwd DIR -- [env …] <agent>` | `herdr workspace create --cwd DIR --label N --no-focus [--env K=V]`, then `herdr agent start N --kind <kind> --pane <root_pane.pane_id>` |
 | Wait for startup | `hc wait N --timeout 60` | returned by `agent start` |
 | Send (only after the send checks below) | `hc send N "TEXT"` | `herdr agent prompt N "TEXT" --wait`, run in the background |
 | Watch for news | notes typed into your terminal; or `hc wait --children any` in the background | the backgrounded `agent prompt --wait`; or `herdr agent wait N` in the background |
@@ -71,7 +71,7 @@ Resolve `CLAUDE_CONFIG_DIR` from your own environment every time; never hardcode
    Never set it to `~/.claude` to mean "default": that is not the same as unset, and Claude Code then opens first-run onboarding.
 5. **Start the worker** with the table. On core, `--outlive-parent` keeps it running if you exit. Fill in the brief's `target:` (and on tui `workspace:`) from the response.
 6. **Send the task** once the worker is idle: `Read $DISPATCH/<name>.task.md and carry it out.` Sending it after startup, not as a command-line prompt, makes it a turn Herdr tracks. If startup does not reach idle, read the screen and tell the user what the worker shows (a trust prompt, a login, onboarding).
-7. **Record how to reopen it.** Once its first turn has started, append the command that reopens it to the brief (see **Finish a task**). A worker's terminal does not survive a reboot or a Herdr restart unless it is kept, but its conversation does, so the brief alone is enough to resume it.
+7. **Record how to reopen it.** Once its first turn has started, append the command that reopens it to the brief (see **Finish a task**). On core, start workers with `hc run --keep` (or `hc keep N`) so Herdr brings the terminal back after a reboot; whether the agent itself comes back depends on it reporting a resume command, so the brief's reopen command is the fallback.
 8. **Tell the user** in one line: the name, the folder, and that you will report back. Do not wait in the foreground.
 
 ## Send checks
@@ -83,8 +83,8 @@ Before every send to a worker, in order:
 
 ## While workers run
 
-- **Keep a watch on every live worker, with the backend's own wait only.** Do not build your own watcher out of file timestamps, a hand-kept list of workers, or expected report names: each of those drops news silently, for example when a timestamp is reset for a later task after an earlier worker already wrote its report, or when a round writes its report under a new name. On core, `hc wait --children any` tracks the unseen news of every child for you. A background wait also ends on its own timeout, or at once when the worker is not working. When one returns, read the worker's state: if it is still `working`, or unchanged since the news you last handled, it is not news; start the wait again silently. Start a new watch after every send and after handling real news. On tui nothing else tells you about a worker, so a worker you answered a dialog for needs a fresh `herdr agent wait N`. An idle adopted session needs no watch until you send it something.
-- **Sweep before you relay.** Before every message to the user, list the live workers (`hc ls --json` / `herdr agent list`) and handle any you started that is `done`, `idle` or `blocked` with news you have not relayed yet. A missed wake-up then costs one message, not a forgotten result.
+- **Keep a watch on every live worker, with the backend's own wait.** On core, `hc wait --children any` tracks the unseen news of every child for you. Do not replace it with a watcher of your own built from file timestamps, a hand-kept list of workers, or expected report names: each of those drops news silently, for example when a timestamp is reset for a later task after an earlier worker already wrote its report, or when a round writes its report under a new name. A background wait also ends on its own timeout, or at once when the worker is not working. When one returns, read the worker's state: if it is still `working`, or unchanged since the news you last handled, it is not news; start the wait again silently. Start a new watch after every send and after handling real news. On tui nothing else tells you about a worker, so a worker you answered a dialog for needs a fresh `herdr agent wait N`. An idle adopted session needs no watch until you send it something.
+- **Sweep before you relay, without relying on the wait.** The wait can miss news when Herdr itself restarts, so before every message to the user also check each worker you started on its own: its state in the list (`hc ls --json` / `herdr agent list`) and whether a report file it wrote (`$DISPATCH/<name>.*` other than the brief) is newer than the last news you relayed for it. Handle any that is `done`, `idle` or `blocked`, or that has such a file, before you write. A missed wake-up then costs one message, not a forgotten result.
 - **On news from a worker:**
   1. First, if `<name>.held` exists: note the news silently and stop.
   2. `done` or `idle`: read the report if it is newer than the brief, and give the user its outcome in one or two lines plus the path. No current report: read the last screen and summarise that instead.

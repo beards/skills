@@ -18,7 +18,7 @@ now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 log() { mkdir -p "$PRW"; echo "$(now) $*" >>"$LOG"; }
 
 init() {
-    mkdir -p "$PRW/reports" "$PRW/runs"
+    mkdir -p "$PRW/reports" "$PRW/runs" "$PRW/unread"
     if [ ! -f "$CONFIG" ]; then
         local me
         me=$(gh api user --jq .login 2>/dev/null || true)
@@ -136,6 +136,39 @@ one_line() {
         (if .removed then "no longer watched" elif .state != "OPEN" then "watched until evaluated" else empty end)] | join(", "))' <<<"$1"
 }
 
+# A runner report stays unread until `prw ack`: $PRW/unread/<slug>.json = {key,role,title,url,reports:[{path,at,mode,ok}]}.
+# One file per PR, so evaluations of different PRs never write the same file; it outlives the PR's watch entry.
+unread_add() { # PR, news file, report, mode, ok|error
+    local f tmp
+    f="$PRW/unread/$(key_slug "$1").json"; tmp=$(mktemp "$PRW/unread/.tmp.XXXXXX")
+    jq --arg k "$1" --arg p "$3" --arg t "$(now)" --arg m "$4" --arg ok "$5" \
+       --argjson cur "$(cat "$f" 2>/dev/null || echo '{"reports":[]}')" \
+       '{key:$k, role, title, url, reports:($cur.reports + [{path:$p, at:$t, mode:$m, ok:($ok == "ok")}])}' "$2" >"$tmp"
+    mv "$tmp" "$f"
+}
+
+# One line per PR with unread reports; $1 is a jq expression over the unread file and $line (default: $line).
+unread_lines() {
+    local f
+    for f in "$PRW"/unread/*.json; do
+        [ -e "$f" ] || continue
+        jq -r '("\(.key) [\(.role)] \(.title): \(.reports | length) unread report(s), latest \(.reports[-1].path)"
+                + (if .reports[-1].ok then "" else ", evaluation failed" end)) as $line | '"${1:-\$line}" "$f"
+    done
+}
+
+# inbox.md: the news in runs/pending.json (left by the last check or scheduled run), then the unread reports.
+write_inbox() {
+    local pending unread
+    pending=$(cat "$PRW/runs/pending.json" 2>/dev/null || echo '[]')
+    unread=$(unread_lines '"- \($line) — \(.url)"')
+    {
+        echo "# PRs with news not yet evaluated, and merged or closed PRs no longer watched ($(now))"
+        jq -c '.[]' <<<"$pending" | while read -r p; do echo "- $(one_line "$p") — $(jq -r .url <<<"$p")"; done
+        [ -z "$unread" ] || printf '\n## Unread reports\n%s\n' "$unread"
+    } >"$INBOX"
+}
+
 cmd_add() {
     init
     local keys=() mine=0
@@ -186,7 +219,19 @@ cmd_role() { init; local k; k=$(pr_key "$1"); watch_set "$k" '.role = $r' --arg 
 cmd_bind() { init; local k; k=$(pr_key "$1"); watch_set "$k" '.session = {id:$s, cwd:$c, source:"bound"}' --arg s "$2" --arg c "${3:-}"; echo "$k bound to session $2"; }
 cmd_list() { init; jq -r 'to_entries[] | "\(.key)\t\(.value.role)\tevaluated:\(.value.evaluated.watermark // "-")\tsession:\(.value.session.id // "-")"' "$WATCH"; }
 
-# check [--quiet] [PR...]: prints one line per PR with news, writes $PRW/runs/pending.json and inbox.md.
+# ack PR...: the user has seen the PR's unread reports; forget them.
+cmd_ack() {
+    init
+    [ $# -gt 0 ] || die "ack: give PRs"
+    local a k f
+    for a in "$@"; do
+        k=$(pr_key "$a"); f="$PRW/unread/$(key_slug "$k").json"
+        if [ -f "$f" ]; then rm -f "$f"; echo "$k: acknowledged"; else echo "$k: no unread report"; fi
+    done
+    write_inbox
+}
+
+# check [--quiet] [PR...]: prints one line per PR with news, then the unread reports; writes $PRW/runs/pending.json and inbox.md.
 # A merged or closed PR is reported once more and then removed, unless it is reviewed and has news not yet
 # evaluated: that one stays until an evaluation (or `prw remove`) clears it, and a later check removes it.
 cmd_check() {
@@ -224,12 +269,12 @@ cmd_check() {
     done
     echo "$pending" >"$PRW/runs/pending.json"
     n=$(jq length <<<"$pending")
-    {
-        echo "# PRs with news not yet evaluated, and merged or closed PRs no longer watched ($(now))"
-        jq -c '.[]' <<<"$pending" | while read -r p; do echo "- $(one_line "$p") — $(jq -r .url <<<"$p")"; done
-    } >"$INBOX"
+    write_inbox
     log "check: ${#keys[@]} watched, $n with news"
-    [ "$n" -gt 0 ] || [ "$quiet" = 1 ] || echo "no news"
+    [ "$quiet" = 0 ] || return 0
+    [ "$n" -gt 0 ] || echo "no news"
+    local unread; unread=$(unread_lines)
+    [ -z "$unread" ] || printf '\nunread report(s) from runner evaluations; relay each line with its report, then prw ack <PR>:\n%s\n' "$unread"
 }
 
 # usage: prints "5h=N 7d=N"; exit 0 under both limits, 1 over, 2 unknown (no runner, or it cannot tell).
@@ -338,6 +383,7 @@ EOF
         echo
         if [ "$ok" = ok ]; then jq -r .result <<<"$out"; else echo "**Evaluation failed.**"; echo '```'; jq -r '.result // .' <<<"$out" 2>/dev/null | tail -c 4000; echo '```'; fi
     } >"$report"
+    unread_add "$k" "$(jq -r .news <<<"$ctx")" "$report" "$mode" "$ok"
     [ -n "$rsid" ] && watch_set "$k" '.pw_sessions += [$s]' --arg s "$rsid"
     [ "$ok" = ok ] && cmd_mark_evaluated "$k" "$(jq -r .news <<<"$ctx")" "$report" >/dev/null
     log "evaluate $k $mode $ok session=${rsid:-none} base=${sid:-fresh}"
@@ -372,7 +418,8 @@ cmd_run_scheduled() {
             done_n=$((done_n + 1))
             pending=$(jq --arg k "$k" 'map(select(.key != $k))' <<<"$pending")
         done
-        [ "$done_n" -gt 0 ] && notify "Evaluated $done_n PR(s); reports in $PRW/reports"
+        echo "$pending" >"$PRW/runs/pending.json"; write_inbox
+        [ "$done_n" -gt 0 ] && notify "Evaluated $done_n PR(s); the reports stay unread in $INBOX until prw ack"
     fi
     if [ "$(jq length <<<"$pending")" -gt 0 ]; then
         # Notify only about news not notified before; evaluated marks stay put. A removed PR shows up only this once.
@@ -430,7 +477,8 @@ prw remove PR...               stop watching
 prw role PR mine|reviewed|watch
 prw bind PR SESSION_ID [CWD]   pin the session that evaluations continue from
 prw list
-prw check [--quiet] [PR...]    zero-token check; lines for PRs with news; writes inbox.md
+prw check [--quiet] [PR...]    zero-token check; lines for PRs with news, then unread reports; writes inbox.md
+prw ack PR...                  the user has seen the PR's unread reports; clear them
 prw usage                      5h/7d usage; exit 0 under limits, 1 over, 2 unknown
 prw news PR                    context for evaluating in this session (news file, reference, report path)
 prw mark-evaluated PR NEWS [REPORT]  after evaluating in this session
@@ -445,7 +493,7 @@ EOF
 sub=${1:-help}; shift || true
 case $sub in
     add) cmd_add "$@" ;; remove) cmd_remove "$@" ;; role) cmd_role "$@" ;; bind) cmd_bind "$@" ;;
-    list) cmd_list ;; check) cmd_check "$@" ;; usage) cmd_usage ;;
+    list) cmd_list ;; check) cmd_check "$@" ;; ack) cmd_ack "$@" ;; usage) cmd_usage ;;
     find-session) cmd_find_session "$@" ;; news) cmd_news "$@" ;; mark-evaluated) cmd_mark_evaluated "$@" ;; evaluate) cmd_evaluate "$@" ;;
     run-scheduled) cmd_run_scheduled ;; schedule) cmd_schedule "$@" ;;
     help|-h|--help) cmd_help ;; *) die "unknown command: $sub (prw help)" ;;

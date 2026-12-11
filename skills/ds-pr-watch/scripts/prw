@@ -187,8 +187,8 @@ cmd_bind() { init; local k; k=$(pr_key "$1"); watch_set "$k" '.session = {id:$s,
 cmd_list() { init; jq -r 'to_entries[] | "\(.key)\t\(.value.role)\tevaluated:\(.value.evaluated.watermark // "-")\tsession:\(.value.session.id // "-")"' "$WATCH"; }
 
 # check [--quiet] [PR...]: prints one line per PR with news, writes $PRW/runs/pending.json and inbox.md.
-# A merged or closed PR is reported once more and then removed, unless it is mine or reviewed and has news
-# not yet evaluated: that one stays until an evaluation (or `prw remove`) clears it, and a later check removes it.
+# A merged or closed PR is reported once more and then removed, unless it is reviewed and has news not yet
+# evaluated: that one stays until an evaluation (or `prw remove`) clears it, and a later check removes it.
 cmd_check() {
     init
     local quiet=0 keys=()
@@ -209,7 +209,7 @@ cmd_check() {
         local snap news
         snap=$(fetch_pr "$k") || { echo "$k: fetch failed" >&2; continue; }
         news=$(news_for "$k" "$snap")
-        news=$(jq '.removed = (.state != "OPEN" and (.role == "watch" or ((.new | length) == 0 and (.head_moved | not))))' <<<"$news")
+        news=$(jq '.removed = (.state != "OPEN" and (.role != "reviewed" or ((.new | length) == 0 and (.head_moved | not))))' <<<"$news")
         if [ "$(jq .removed <<<"$news")" = true ]; then
             with_watch_lock watch_edit 'del(.[$k])' --arg k "$k"
         else

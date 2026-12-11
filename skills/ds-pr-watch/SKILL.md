@@ -32,7 +32,7 @@ Paths like `scripts/prw` are relative to this skill's directory. Run `scripts/pr
 
 What counts as new: comments, review comments and reviews by anyone other than `me`, `ignore_authors` and bots (GitHub's `Bot` type or a `[bot]` login; reviewer bots listed in `keep_bots`, by default GitHub Copilot, still count), newer than the `evaluated` mark; for a reviewed PR, also a head that moved since the head last evaluated. A notification without evaluation does not move the `evaluated` mark, so that news is still new the next time the user asks.
 
-**Merged or closed PRs leave the list.** The check that finds a PR merged or closed reports it one last time, with whatever news it has, and removes it from `watch.json`. A mine or reviewed PR that still has news not yet evaluated stays (its line says `watched until evaluated`) until an evaluation moves its mark; the next check then removes it. `prw remove <PR>` drops it at once. A removed PR is never evaluated, and the user's own PRs come back only if reopened.
+**Merged or closed PRs leave the list.** The check that finds a PR merged or closed reports it one last time, with whatever news it has, and removes it from `watch.json`. A reviewed PR that still has news not yet evaluated stays (its line says `watched until evaluated`) for one last evaluation; once that moves its mark, the next check removes it. Mine and watch PRs are removed at once, news and all. `prw remove <PR>` drops it at once. A removed PR is never evaluated, and the user's own PRs come back only if reopened.
 
 ## Add PRs
 

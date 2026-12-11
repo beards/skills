@@ -56,7 +56,7 @@ DISPATCH="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/dispatch"
 
 Resolve `CLAUDE_CONFIG_DIR` from your own environment every time; never hardcode `~/.claude`, because the user may run several accounts with different config dirs. Per task `<name>`:
 
-- `$DISPATCH/<name>.task.md`: the brief. Its first lines, one per line: `backend: core|tui`, `cwd: <absolute path>`, `target: <hc name or address | herdr agent name>`, and on tui `workspace: <id>` (added once the workspace exists). A dispatcher matches a live worker by `target` and `cwd` together.
+- `$DISPATCH/<name>.task.md`: the brief. Its first lines, one per line: `backend: core|tui`, `cwd: <absolute path>`, `target: <hc name or address | herdr agent name>`, on tui `workspace: <id>` (added once the workspace exists), then the ledger lines `status: waiting|relayed|done` and `relayed: <ISO time>`. A dispatcher matches a live worker by `target` and `cwd` together. The ledger lines are the dispatcher's own notes on the task: `status` says whether you still owe the user news from it, and `relayed` says up to when the user has heard from it.
 - `$DISPATCH/<name>.report.md`: the worker's report. It belongs to the current task only if it is newer than the brief (`[ report -nt task ]`).
 - `$DISPATCH/<name>.held`: exists while the user holds the worker.
 
@@ -64,7 +64,7 @@ Resolve `CLAUDE_CONFIG_DIR` from your own environment every time; never hardcode
 
 1. **Name.** A short name that says what the task is: `[a-z][a-z0-9_-]{0,31}`, e.g. `deploy-pr631`. It must not match a live worker or any existing `$DISPATCH/<name>.*` file; if it does, add `-2`, `-3`. It is what the user sees in the sidebar, so it must tell tasks apart at a glance.
 2. **Working directory.** The repo or folder the task is about; ask if it is unclear. If another live worker already works in the same git repo and either may edit files, tell the new worker to make its own git worktree first.
-3. **Brief.** Write `$DISPATCH/<name>.task.md`: the header lines above, the goal, constraints, what "done" means, and this closing instruction: "When you finish, or stop and need the user, write your full report to `<absolute report path>` (outcome first, then details, open questions, and links), then end your turn with one line: the outcome and the report path."
+3. **Brief.** Write `$DISPATCH/<name>.task.md` before starting the worker: the header lines above with `status: waiting` and `relayed:` set to now, the goal, constraints, what "done" means, and this closing instruction: "When you finish, or stop and need the user, write your full report to `<absolute report path>` (outcome first, then details, open questions, and links), then end your turn with one line: the outcome and the report path."
 4. **Config dir (Claude Code workers only; skip for other agents).** Workers inherit the Herdr server's environment, not yours, so make theirs match yours explicitly:
    - core: with `CLAUDE_CONFIG_DIR` set, `env CLAUDE_CONFIG_DIR=<yours> <agent>`; unset, `env -u CLAUDE_CONFIG_DIR <agent>`.
    - tui: with it set, `--env CLAUDE_CONFIG_DIR=<yours>` on `workspace create`; unset, `herdr pane run <root pane> "unset CLAUDE_CONFIG_DIR"` before `agent start`.
@@ -84,12 +84,17 @@ Before every send to a worker, in order:
 ## While workers run
 
 - **Keep a watch on every live worker, with the backend's own wait.** On core, `hc wait --children any` tracks the unseen news of every child for you. Do not replace it with a watcher of your own built from file timestamps, a hand-kept list of workers, or expected report names: each of those drops news silently, for example when a timestamp is reset for a later task after an earlier worker already wrote its report, or when a round writes its report under a new name. A background wait also ends on its own timeout, or at once when the worker is not working. When one returns, read the worker's state: if it is still `working`, or unchanged since the news you last handled, it is not news; start the wait again silently. Start a new watch after every send and after handling real news. On tui nothing else tells you about a worker, so a worker you answered a dialog for needs a fresh `herdr agent wait N`. An idle adopted session needs no watch until you send it something.
-- **Sweep before you relay, without relying on the wait.** The wait can miss news when Herdr itself restarts, so before every message to the user also check each worker you started on its own: its state in the list (`hc ls --json` / `herdr agent list`) and whether a report file it wrote (`$DISPATCH/<name>.*` other than the brief) is newer than the last news you relayed for it. Handle any that is `done`, `idle` or `blocked`, or that has such a file, before you write. A missed wake-up then costs one message, not a forgotten result.
+- **Sweep before you relay, without relying on the wait.** The wait can miss news when Herdr itself restarts, so before every message to the user check the ledger of each task you started against the backend's list (`hc ls --json` / `herdr agent list`):
+  1. `status: waiting` and the worker is `done`, `idle` or `blocked`: it has news.
+  2. A file the task wrote (`$DISPATCH/<name>.*` other than the brief) is newer than its `relayed:` time: it has news. This check needs no Herdr, so it also catches news from before a restart.
+  3. `status: waiting` and the worker is missing from the list (a reboot, a closed terminal): tell the user, and reopen it with the command in its brief if they want it back.
+  Handle all of these before you write. A missed wake-up then costs one message, not a forgotten result.
 - **On news from a worker:**
   1. First, if `<name>.held` exists: note the news silently and stop.
   2. `done` or `idle`: read the report if it is newer than the brief, and give the user its outcome in one or two lines plus the path. No current report: read the last screen and summarise that instead.
   3. `blocked`: read the screen, then put the exact question to the user.
   4. error or exit: say so with the last lines of output.
+- **Update the ledger after you relay, not before.** Once a message to the user has carried a task's news, set its `relayed:` to now and its `status:` to `relayed` (or `done` when the task is finished). Set it back to `waiting` with each new send. Updating only after the user has been told means news you read but never passed on is still caught by the next sweep.
 - **Keep the open reports in view.** A report is open from the time you relay it until the user has answered what it asks of them. End every message to the user that relays news, or asks them to decide something, with the paths of all open reports, one per line, so the user never has to scroll back through a long conversation to find one. Drop a path once the user has dealt with it.
 - **Status on request**: one line per task: name, state, whether the user holds it, and the report path if one is current.
 - **"What is left?"**: give the task status, then run the cheap check mode of any installed skill or project instruction that tracks pull requests for new activity. Report one line per PR with news and ask whether to start a worker to handle them; do not evaluate them yourself.

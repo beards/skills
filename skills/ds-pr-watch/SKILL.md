@@ -28,9 +28,11 @@ Paths like `scripts/prw` are relative to this skill's directory. Run `scripts/pr
 
 - `config.json`: created on first use. `me` (the user's GitHub logins), `clones` (`"owner/repo": "/local/clone"`, needed to read code and ds-code-review state), `gh_account_by_owner` (which `gh` account reads which owner's PRs), `ignore_authors`, `keep_bots`, `auto_add_mine`, `max_5h_pct` (40), `max_7d_pct` (90), `runner`, `resume_max_tokens` (150000), `schedule_env` (extra variables a scheduled run keeps), `report_language`. When a PR's repo has no `clones` entry, ask the user for the clone path once and add it.
 - `watch.json`: per PR its role, the `evaluated` mark (head and newest activity time already judged), the `notified` mark, and the session a runner continues from.
-- `inbox.md`: the PRs with news not yet evaluated, rewritten by every check.
+- `inbox.md`: the PRs with news not yet evaluated, and the PRs this check stopped watching; rewritten by every check.
 
 What counts as new: comments, review comments and reviews by anyone other than `me`, `ignore_authors` and bots (GitHub's `Bot` type or a `[bot]` login; reviewer bots listed in `keep_bots`, by default GitHub Copilot, still count), newer than the `evaluated` mark; for a reviewed PR, also a head that moved since the head last evaluated. A notification without evaluation does not move the `evaluated` mark, so that news is still new the next time the user asks.
+
+**Merged or closed PRs leave the list.** The check that finds a PR merged or closed reports it one last time, with whatever news it has, and removes it from `watch.json`. A mine or reviewed PR that still has news not yet evaluated stays (its line says `watched until evaluated`) until an evaluation moves its mark; the next check then removes it. `prw remove <PR>` drops it at once. A removed PR is never evaluated, and the user's own PRs come back only if reopened.
 
 ## Add PRs
 
@@ -40,7 +42,7 @@ When the user adds a PR from inside the session that wrote or reviewed it, pass 
 
 ## Check now (the user asks)
 
-1. `scripts/prw check [PR…]`. It prints one line per PR with news, or `no news`.
+1. `scripts/prw check [PR…]`. It prints one line per PR with news or that it stopped watching, or `no news`.
 2. Evaluate each PR with news whose role is mine or reviewed:
    - **In this session** (always works): `scripts/prw news <PR>` prints the context: the news file, the `reference` to follow (`references/evaluate-mine.md` or `references/evaluate-reviewed.md`), the previous report, the clone, the ds-code-review state, and the `report` path. Follow the reference, write the report to that path, then `scripts/prw mark-evaluated <PR> <news file> <report>`. Several PRs: one subagent per PR when you can dispatch subagents, each returning one line; otherwise one after another.
    - **With a runner** (Enhancement): `scripts/prw evaluate <PR>` in the background, one process per PR. Each prints one line with its report path; the report names the evaluation session, which the user can reopen to keep working.
@@ -60,7 +62,7 @@ Run `scripts/prw check` (no evaluation) and read `inbox.md`. Report one line per
 
 1. Checks every watched PR. No news: stops, having spent no model tokens.
 2. With a runner, reads plan usage (`prw usage`; the Claude Code runner reads the 5-hour and 7-day windows from a one-turn probe). Without a runner, or when usage cannot be read, it counts as over the limit.
-3. Below both `max_5h_pct` and `max_7d_pct`: evaluates each PR with news through the runner, read-only (reviewed PRs take the light path), and shows a desktop notification.
-4. Otherwise: only notifies about news not notified before and leaves it in `inbox.md` for the next time the user asks.
+3. Below both `max_5h_pct` and `max_7d_pct`: evaluates each PR with news through the runner, read-only (reviewed PRs take the light path), and shows a desktop notification. PRs the check stopped watching are not evaluated.
+4. Otherwise: only notifies about news not notified before, and about PRs the check stopped watching, and leaves them in `inbox.md` for the next time the user asks.
 
 The schedule keeps `PR_WATCH_DIR`, the runner's own variables and `schedule_env`, so it watches with the same state and the same agent account it was installed from.

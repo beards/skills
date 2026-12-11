@@ -132,7 +132,8 @@ one_line() {
     jq -r '"\(.key) [\(.role)] \(.title): " + ([
         (if (.new|length) > 0 then "\(.new|length) new comment(s)" else empty end),
         (if .head_moved then "new commits" else empty end),
-        (if .state_changed then "now \(.state)" else empty end)] | join(", "))' <<<"$1"
+        (if .state_changed then "now \(.state)" elif .state != "OPEN" then .state else empty end),
+        (if .removed then "no longer watched" elif .state != "OPEN" then "watched until evaluated" else empty end)] | join(", "))' <<<"$1"
 }
 
 cmd_add() {
@@ -186,6 +187,8 @@ cmd_bind() { init; local k; k=$(pr_key "$1"); watch_set "$k" '.session = {id:$s,
 cmd_list() { init; jq -r 'to_entries[] | "\(.key)\t\(.value.role)\tevaluated:\(.value.evaluated.watermark // "-")\tsession:\(.value.session.id // "-")"' "$WATCH"; }
 
 # check [--quiet] [PR...]: prints one line per PR with news, writes $PRW/runs/pending.json and inbox.md.
+# A merged or closed PR is reported once more and then removed, unless it is mine or reviewed and has news
+# not yet evaluated: that one stays until an evaluation (or `prw remove`) clears it, and a later check removes it.
 cmd_check() {
     init
     local quiet=0 keys=()
@@ -206,10 +209,15 @@ cmd_check() {
         local snap news
         snap=$(fetch_pr "$k") || { echo "$k: fetch failed" >&2; continue; }
         news=$(news_for "$k" "$snap")
-        watch_set "$k" '.seen = {state:$st, head:$h, watermark:$w, at:$t}' \
-            --arg st "$(jq -r .state <<<"$snap")" --arg h "$(jq -r .headRefOid <<<"$snap")" \
-            --arg w "$(jq -r .watermark <<<"$news")" --arg t "$(now)"
-        if has_news "$news"; then
+        news=$(jq '.removed = (.state != "OPEN" and (.role == "watch" or ((.new | length) == 0 and (.head_moved | not))))' <<<"$news")
+        if [ "$(jq .removed <<<"$news")" = true ]; then
+            with_watch_lock watch_edit 'del(.[$k])' --arg k "$k"
+        else
+            watch_set "$k" '.seen = {state:$st, head:$h, watermark:$w, at:$t}' \
+                --arg st "$(jq -r .state <<<"$snap")" --arg h "$(jq -r .headRefOid <<<"$snap")" \
+                --arg w "$(jq -r .watermark <<<"$news")" --arg t "$(now)"
+        fi
+        if has_news "$news" || [ "$(jq .removed <<<"$news")" = true ]; then
             pending=$(jq --argjson n "$news" '. + [$n]' <<<"$pending")
             [ "$quiet" = 1 ] || one_line "$news"
         fi
@@ -217,7 +225,7 @@ cmd_check() {
     echo "$pending" >"$PRW/runs/pending.json"
     n=$(jq length <<<"$pending")
     {
-        echo "# PRs with news not yet evaluated ($(now))"
+        echo "# PRs with news not yet evaluated, and merged or closed PRs no longer watched ($(now))"
         jq -c '.[]' <<<"$pending" | while read -r p; do echo "- $(one_line "$p") — $(jq -r .url <<<"$p")"; done
     } >"$INBOX"
     log "check: ${#keys[@]} watched, $n with news"
@@ -355,7 +363,7 @@ cmd_run_scheduled() {
         # Usage is read again before every evaluation after the first, so one run with many PRs
         # stops at the limit; the PRs left over are only notified.
         local done_n=0 k
-        for k in $(jq -r '.[] | select(.role != "watch") | .key' <<<"$pending"); do
+        for k in $(jq -r '.[] | select(.role != "watch" and (.removed | not)) | .key' <<<"$pending"); do
             if [ "$done_n" -gt 0 ]; then
                 rc=0; u=$(cmd_usage) || rc=$?
                 [ "$rc" = 0 ] || { log "scheduled: stopped after $done_n evaluation(s), usage $u"; break; }
@@ -367,10 +375,10 @@ cmd_run_scheduled() {
         [ "$done_n" -gt 0 ] && notify "Evaluated $done_n PR(s); reports in $PRW/reports"
     fi
     if [ "$(jq length <<<"$pending")" -gt 0 ]; then
-        # Notify only about news not notified before; evaluated marks stay put.
+        # Notify only about news not notified before; evaluated marks stay put. A removed PR shows up only this once.
         local fresh
-        fresh=$(jq -c --slurpfile w "$WATCH" '[.[] | select((.watermark > ($w[0][.key].notified.watermark // "")) or (.head_moved and .head != ($w[0][.key].notified.head // "")))]' <<<"$pending")
-        jq -c '.[]' <<<"$fresh" | while read -r p; do
+        fresh=$(jq -c --slurpfile w "$WATCH" '[.[] | select(.removed or (.watermark > ($w[0][.key].notified.watermark // "")) or (.head_moved and .head != ($w[0][.key].notified.head // "")))]' <<<"$pending")
+        jq -c '.[] | select(.removed | not)' <<<"$fresh" | while read -r p; do
             watch_set "$(jq -r .key <<<"$p")" '.notified = {watermark:$w, head:$h, at:$t}' \
                 --arg w "$(jq -r .watermark <<<"$p")" --arg h "$(jq -r .head <<<"$p")" --arg t "$(now)"
         done

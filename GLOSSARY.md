@@ -63,10 +63,10 @@ A suspected problem tied to a concrete location and a concrete failure scenario.
 _Avoid_: Issue, comment
 
 **Suspicion**:
-A concern too vague to be a Finding. Verification either confirms it as a Finding with a severity, or refutes it.
+A concern too vague to be a Finding, listed in the report as not verified.
 
 **Verdict**:
-The outcome of verifying a Finding or Suspicion: confirmed with evidence, refuted, or unverifiable.
+The outcome of verifying a Finding: confirmed with evidence, refuted, or unverifiable.
 
 **Prior comment**:
 A comment by someone other than the change's author, person or bot, that already raises a problem on the change under review.

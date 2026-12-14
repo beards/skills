@@ -21,8 +21,6 @@ To reach a real environment (a running service, a database, a device), use an in
 - **REFUTED**: the code, a test or a guard shows it cannot happen, or it does not matter.
 - **UNVERIFIABLE**: the evidence needed is out of reach. Say exactly what would settle it.
 
-A `suspicion` entry names a concern but no scenario and no severity. Look for the concrete scenario: CONFIRMED means you found it; write it under Finding and assess severity as below. Otherwise it is REFUTED or UNVERIFIABLE.
-
 Record the **evidence level** your decisive evidence reached, the highest that applies:
 
 - `reproduced`: shown in the running program or a real environment.
@@ -32,7 +30,7 @@ Record the **evidence level** your decisive evidence reached, the highest that a
 
 A verdict with none of these is UNVERIFIABLE. When a higher level was within reach and you stopped short, say why under Method.
 
-Then classify a CONFIRMED problem: **pre-existing** if the change neither introduced it, exposed it further, nor made it easier to trigger; otherwise it belongs to this change. Falling short of the Goal always belongs to this change. Re-assess severity (must-fix, should-fix, nit) from what you found; for a suspicion, assess it.
+Then classify a CONFIRMED problem: **pre-existing** if the change neither introduced it, exposed it further, nor made it easier to trigger; otherwise it belongs to this change. Falling short of the Goal always belongs to this change. Re-assess severity (must-fix, should-fix, nit) from what you found.
 
 ## Write
 

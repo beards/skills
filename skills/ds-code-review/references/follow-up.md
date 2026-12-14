@@ -31,7 +31,7 @@ Dispatch one *standard* subagent with `references/fact-pack.md`, this file and `
 - A Finding belongs here only when its cause is in the delta or the delta exposes it.
 - New entry ids continue from the highest id in `$PREV/entries/` and `$PREV/verdicts/`.
 - Prior comments: match only comments not listed in `$PREV/prior-comments.md`, and leave out the comments recorded in `$PREV/posted.md`.
-- New nits and Suspicions are set aside as usual; `nits.md` lists new nits only.
+- New nits are set aside as usual; `nits.md` lists new nits only.
 
 ## Step 3: verify
 
@@ -41,7 +41,7 @@ Dispatch one *standard* subagent with `references/fact-pack.md`, this file and `
 |---|---|
 | CONFIRMED must-fix or should-fix, not pre-existing | verify again |
 | UNVERIFIABLE | verify again only when the delta touches its `cause` file |
-| nit or suspicion (verified or not) | not verified; record whether the delta touches its `cause` lines |
+| nit (verified or not), or a suspicion an older round left unverified | not verified; record whether the delta touches its `cause` lines |
 | REFUTED, pre-existing, `prior` | carry over |
 
 An item whose member has no delta is carried over, unless its thread gained a reply from the author since the last round; then verify it again.
@@ -66,7 +66,7 @@ status: fixed | still present | partial | accepted | disputed
 `report.md` follows `references/report.md`, with these changes:
 
 - The header says "Follow-up review, round <n + 1>, against <old head>" and links `$PREV/report.md`.
-- Before the severity parts, **Previous items**: one line each with its status, title and comment link; a previous nit or suspicion shows `cause touched` or `cause untouched` in place of a status. `still present`, `partial` and `disputed` items then get the usual block, under their severity.
+- Before the severity parts, **Previous items**: one line each with its status, title and comment link; a previous item not verified this round shows `cause touched` or `cause untouched` in place of a status. `still present`, `partial` and `disputed` items then get the usual block, under their severity.
 - The other parts hold new entries only. Carried-over items stay in `$PREV/report.md`.
 - The verdict line counts `still present`, `partial`, `disputed` and new CONFIRMED items.
 - Stats add the count per status.

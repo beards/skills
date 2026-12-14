@@ -2,6 +2,8 @@
 
 You review one change through the Lenses your brief names, one after another, giving each its full checklist below. Start from `$STATE/goal.md` and `$STATE/fact-pack.md`; read the code at `$STATE/head/` and anywhere else in the repo as deeply as each Lens needs.
 
+**The code is the only fact.** Comments, docstrings, the PR description, error and log messages and test names are claims: check each against the code, and never count one as evidence that something holds. A claim the code breaks is a Finding.
+
 ## What you report
 
 Report every problem you can tie to a concrete failure, however minor. Filtering is the verifier's job, so a Finding you hold back is a problem lost. Each Finding has all of:
@@ -31,13 +33,13 @@ Does the change achieve the Goal? Check every item under Acceptance in `goal.md`
 Does the change break behaviour outside the Goal? Audit every removed or rewritten line: what did it do, and who relied on it? For every changed or removed symbol, visit each call site in the fact pack and check it still holds: signature, return values, error behaviour, side effects, defaults, ordering.
 
 ### edge
-Does the change fail under particular inputs or timing? Inputs: empty, missing, null, zero, negative, boundary, huge, malformed, non-ASCII. Timing: concurrent calls, ordering, retries, partial failure, timeouts, cancellation, resource cleanup. Language pitfalls in the languages the diff uses: the traps of that language's semantics, standard library and runtime that the code walks into.
+Does the change fail under particular inputs, timing or surroundings? Inputs: empty, missing, null, zero, negative, boundary, huge, malformed, non-ASCII. Files that another step, VM or tool produced are inputs too: they can be empty, malformed, or describe something else. Timing: concurrent calls, ordering, retries, partial failure, timeouts, cancellation, resource cleanup. Reruns: the same job run again with the same parameters over the previous run's outputs. Partial success: a failure after external resources were created or outputs published; do the published outputs and the error message still hold? Inherited state: the environment variables, config files, working directory and credentials a child process or tool inherits. Language pitfalls: every layer a value passes through counts as a language the diff uses (Make expansion before the shell, Groovy CPS and sandbox, Jinja, YAML typing), with the traps of its semantics, standard library and runtime. A path check holds only against the resolved path (symlinks, `..`), not the text.
 
 ### design
-Is there a simpler, more direct way? Abstractions, parameters or configuration with no second user, indirection that only delegates. Reinvented wheels: search the repo and its dependencies for an existing utility that does the job, and name it with its location. Convention breaches: cite the documented rule (file and rule) or show the established pattern with two existing examples.
+Is there a simpler, more direct way? Abstractions, parameters or configuration with no second user, indirection that only delegates. Reinvented wheels: search the repo and its dependencies for an existing utility that does the job, and name it with its location. Convention breaches: cite the documented rule (file and rule) or show the established pattern with two existing examples. Before you call a guard or validation over-designed, attack it with two hostile inputs; a bypass is its own Finding, at a higher severity than the design one.
 
 ### drift
 Do newer commits on the base collide with this change? For each commit under Base drift in the fact pack: does it implement the same thing (duplicate), change an assumption this change relies on (semantic conflict, even when the merge is clean), or touch the same lines (textual conflict)? Cite the base commit SHA.
 
 ### sweep
-Read every `$STATE/findings/*.md` first. Then hunt what the other Lenses leave behind: error-handling paths, tests that do not actually exercise the change or that were weakened or deleted, missing tests for a bug fix, security (injection, authorization, secrets), migrations and data compatibility, docs and public API contracts. Report only Findings absent from the other files.
+Read every `$STATE/findings/*.md` first. Then hunt what the other Lenses leave behind: error-handling paths, tests that do not actually exercise the change or that were weakened or deleted, missing tests for a bug fix, security (injection, authorization), secrets (trace every new secret value, such as a signed URL, token or key, to every exit it reaches: echo or log, rendered template, notification, artifact, file; report all exits in one Finding), migrations and data compatibility, docs and public API contracts. Report only Findings absent from the other files.

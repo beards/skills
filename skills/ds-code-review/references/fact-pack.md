@@ -43,6 +43,7 @@ Write `$STATE/fact-pack.md` with these sections:
 - **Call sites**: for each changed or removed symbol, every place it is used across the repo, found by search: `file:line` plus the calling line quoted. Write `none found` when the search finds none.
 - **Conventions**: paths of files that document how code is written here (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `CODING_STANDARDS.md`, linters' configs).
 - **Tests**: how the project runs its tests, and which tests touch the changed files.
+- **Operational context**: for each changed job, pipeline or script that runs on its own: what triggers it, and who; which parameters come from upstream, and where they are set; which output names or paths are built from values that repeat on a rerun; every external exit (storage, NAS, mail, chat, console log) with its retention or tag; which step cleans up resources created mid-run. Write `none` when the change has no such thing, and `not found` for an item the repo does not show.
 - **Base drift**: commits on the base since the merge-base (`git log <merge-base>..<base>`) that touch the same files or symbols, with a one-line summary each. Write `none` when there are none.
 
 Facts only. Opinions about the change do not belong in either file.

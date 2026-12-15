@@ -63,7 +63,7 @@ A suspected problem tied to a concrete location and a concrete failure scenario.
 _Avoid_: Issue, comment
 
 **Suspicion**:
-A concern too vague to be a Finding, listed in the report as not verified.
+A concern a finder could neither turn into a Finding nor refute by testing it, listed in the report as not verified.
 
 **Verdict**:
 The outcome of verifying a Finding: confirmed with evidence, refuted, or unverifiable.

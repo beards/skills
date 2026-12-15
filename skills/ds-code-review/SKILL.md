@@ -7,7 +7,7 @@ compatibility: Requires git. GitHub pull requests also need the gh CLI.
 
 # ds-code-review
 
-Review a change against its **Goal**, from several **Lenses**, then **verify** every Finding above nit before reporting it. A must-fix or should-fix problem reaches the report only with evidence; nits and Suspicions are listed as not verified.
+Review a change against its **Goal**, from several **Lenses**, then **verify** every Finding above nit before reporting it. A must-fix or should-fix problem reaches the report only with evidence; nits and Suspicions are listed as not verified, and every concern a finder dismissed is listed with the input it tried.
 
 Paths like `references/lenses.md` are relative to this skill's directory. When you hand a reference file to a subagent, give it the absolute path.
 
@@ -76,7 +76,7 @@ Then merge by **root cause**: Findings that one fix would resolve become one ent
 - <file:line where it surfaces>: <input or state> → <wrong result>
 ```
 
-A Suspicion becomes its own `suspicion` entry unless it restates an entry already there.
+A Suspicion becomes its own `suspicion` entry unless it restates an entry already there. Copy every `## Checked` line into `$STATE/checked.md`, prefixed with its finder, leaving out the lines the sweep finder lists under `## Reopened`. Hold the sweep finder's own Checked lines to the same reopen test (the `sweep` Lens in `references/lenses.md`), judging from each line's text alone: a line that fails becomes a `suspicion` entry, saying which part of the test it failed, in place of its `checked.md` line.
 
 Then match against **prior comments**. Only now, after every finder has finished, read what others have already said on the PR, so that no finder or verifier is steered by it:
 

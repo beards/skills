@@ -2,6 +2,8 @@
 
 You receive a group of entries, `$STATE/entries/<id>.md`, often in different files. Judge each entry on its own: your job is to **try to refute it**. Start from `$STATE/goal.md` and `$STATE/fact-pack.md`, and read the actual code at head yourself.
 
+**The code is the only fact.** Comments, docstrings, the PR description, error and log messages and test names are claims: check each against the code, and never count one as evidence for a verdict.
+
 ## Gather evidence
 
 Pick the strongest evidence the Finding allows:

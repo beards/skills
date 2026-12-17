@@ -4,16 +4,16 @@ A **Review set** is several PRs reviewed together, usually one change split acro
 
 ## Setting up (orchestrator)
 
-1. **Members.** Each argument is a PR URL or `owner/repo#n`; a bare number means the repo of the current directory. Give each member an id `<repo>-pr-<n>`. The target id is `group-<first member id>`.
-2. **Clones.** For each repo, use a clone in the current directory or a sibling directory whose `origin` remote matches. When there is none, run `gh repo clone <owner/repo> $STATE/clones/<repo>` without asking.
+1. **Members.** Each argument is a PR URL or `owner/repo#n`; a bare number means the repo of the current directory. Use owner/repo#n as identity and its digest as filesystem id. Key the set by all identities.
+2. **Clones.** For each repo, use a clone in the current directory or a sibling directory whose `origin` remote matches. When there is none, run `gh repo clone <owner/repo> $STATE/clones/<owner>/<repo>` without asking.
 3. **Background PRs.** A member that is merged or closed is a Background PR. Other members get the normal preflight; drop a member with an empty diff and tell the user.
 4. **Worktrees.** Every member, Background PRs included, gets `git -C <clone> worktree add --detach $STATE/head/<member id> <its head sha>`.
-5. **`state.md`** lists one line per member, in place of the single target lines: `<member id> | <url> | review or background | base | merge-base | head`.
+5. **`state.md`** lists one line per member, in place of the single target lines: `<member id> | <url> | review or background | base ref and SHA | merge-base | head`.
 
 ## goal.md and the fact pack
 
 - `goal.md` keeps its template. `## Goal` holds the shared Goal; add `## Per PR` with one line per member saying its part in it, Background PRs marked as such. `source:` is `inferred` when any part had to be inferred.
-- `fact-pack.md` gets one `## <member id>` section per member, each with the usual sections. Search call sites across every member's worktree, so a symbol one PR adds is traced into the PRs that use it. A Background PR's section needs only Refs, Diff and Changed symbols.
+- `fact-pack.md` gets one `## <member id>` section per member, each pointing to its shards. Search call sites across every member's worktree, so a symbol one PR adds is traced into the PRs that use it. A Background PR's section needs only Refs, Diff and Changed symbols.
 
 ## For every subagent
 

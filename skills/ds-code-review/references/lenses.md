@@ -1,6 +1,6 @@
 # Finding problems through Lenses
 
-You review one change through the Lenses your brief names, one after another, giving each its full checklist below. Start from `$STATE/goal.md` and `$STATE/fact-pack.md`; read the code at `$STATE/head/` and anywhere else in the repo as deeply as each Lens needs.
+You review one change through the Lenses your brief names, one after another, giving each its full checklist below. Start from `$STATE/goal.md` and `$STATE/fact-pack.md`; open relevant shards, account for every expected caller and record coverage as you read the code at `$STATE/head/` and anywhere else in the repo as deeply as each Lens needs.
 
 **The code is the only fact.** Comments, docstrings, the PR description, error and log messages and test names are claims: check each against the code, and never count one as evidence that something holds. A claim the code breaks is a Finding.
 
@@ -22,9 +22,9 @@ Report problems outside your Lenses too when you see them; the merge step folds 
 
 - **Scenario found**: it is a Finding.
 - **Refuted**: one line under a final `## Checked` heading: the location, the concern, the hostile input or state you tried, and the result. A refutation shows that under that input every externally visible outcome is correct: status, messages, notifications, artifacts. Showing that the normal path works, or that one outcome is right, does not refute. A line dismisses only the concern it names; list each other concern in the same area on its own, as a Finding, Suspicion or Checked line.
-- **Still undecided**: one line under a final `## Suspicions` heading: the location, the concern and what you tried. Suspicions are not verified.
+- **Still undecided**: one line under a final `## Suspicions` heading: the location, the concern and what you tried. Escalate concrete high-impact risks for verification.
 
-Severity: **must-fix** produces wrong behaviour, misses the Goal or breaks existing behaviour; **should-fix** is a design, convention or maintainability problem with a concrete reason; **nit** is minor.
+Grade by trigger conditions and consequences. A reachable contract break, material regression or unmet requirement is must-fix. Bounded defects or concrete maintainability costs are should-fix. Minor polish is nit. Record likelihood and impact separately from evidence strength.
 
 Write everything to the findings file your brief names (`$STATE/findings/<finder>.md`) and return one line: the path and the number of Findings, Checked lines and Suspicions.
 
@@ -46,4 +46,4 @@ Is there a simpler, more direct way? Abstractions, parameters or configuration w
 Do newer commits on the base collide with this change? For each commit under Base drift in the fact pack: does it implement the same thing (duplicate), change an assumption this change relies on (semantic conflict, even when the merge is clean), or touch the same lines (textual conflict)? Cite the base commit SHA.
 
 ### sweep
-Read every `$STATE/findings/*.md` first. A `Checked` line whose test ran only the normal path, checked only some outcomes, or dismisses more than the concern it names, is not refuted: list it under `## Reopened` as `<finder>: <location>` and work it as your own concern. Then hunt what the other Lenses leave behind: error-handling paths, tests that do not actually exercise the change or that were weakened or deleted, missing tests for a bug fix, security (injection, authorization), secrets (trace every new secret value, such as a signed URL, token or key, to every exit it reaches: echo or log, rendered template, notification, artifact, file; report all exits in one Finding), migrations and data compatibility, docs and public API contracts. Report only Findings absent from the other files.
+First write your own concerns to sweep-notes.md from the inventory and source alone. Then read compact main Findings and Checked lines, including evidence pointers. A `Checked` line whose test ran only the normal path, checked only some outcomes, or dismisses more than the concern it names, is not refuted: list it under `## Reopened` as `<finder>: <location>` and work it as your own concern. Then hunt what the other Lenses leave behind: error-handling paths, tests that do not actually exercise the change or that were weakened or deleted, missing tests for a bug fix, security (injection, authorization), secrets (trace every new secret value, such as a signed URL, token or key, to every exit it reaches: echo or log, rendered template, notification, artifact, file; report all exits in one Finding), migrations and data compatibility, docs and public API contracts. Add missing scenarios and reopen weak dismissals. Preserve your initial notes.

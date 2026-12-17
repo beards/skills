@@ -1,6 +1,6 @@
 # Verifying Findings
 
-You receive a group of entries, `$STATE/entries/<id>.md`, often in different files. Judge each entry on its own: your job is to **try to refute it**. Start from `$STATE/goal.md` and `$STATE/fact-pack.md`, and read the actual code at head yourself.
+Receive only IDs, relevant acceptance clauses, scenarios with locations, pinned versions and index paths. Try to refute each scenario directly from source. Form your own judgment before comparing any author objection. Reuse test logs only with identical SHA set, environment, command and inputs and sufficient assertions. Otherwise rerun. Save commands, scripts and evidence outside disposable worktrees before cleanup.
 
 **The code is the only fact.** Comments, docstrings, the PR description, error and log messages and test names are claims: check each against the code, and never count one as evidence for a verdict.
 
@@ -37,6 +37,8 @@ Then classify a CONFIRMED problem: **pre-existing** if the change neither introd
 `$STATE/verdicts/<id>.md`:
 
 ```markdown
+original impact: <initial estimate even if unverifiable>
+versions and dependencies: <member SHAs, symbols, contracts, guards, config and tests>
 verdict: CONFIRMED | REFUTED | UNVERIFIABLE
 severity: must-fix | should-fix | nit      (CONFIRMED only)
 pre-existing: yes | no                     (CONFIRMED only)

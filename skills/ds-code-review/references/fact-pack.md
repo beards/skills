@@ -24,9 +24,9 @@ kind: feature | bugfix | refactor | other
 ## Goal
 <2-5 sentences: what the change must achieve. For a bug: the symptom, and the expected behaviour.>
 ## Acceptance
-- <each concrete requirement, quoted from its source>
+- <stable ID, quoted requirement and source reference>
 ## Sources
-- <url or path> — <what it contributed>
+- <url or path and revision or digest> — <what it contributed>
 ## Unresolved
 - <references you could not fetch>
 ```
@@ -35,12 +35,14 @@ kind: feature | bugfix | refactor | other
 
 ## 2. Build the fact pack
 
-Write `$STATE/fact-pack.md` with these sections:
+Write a fresh current fact-pack.md (aim for 1–3k tokens) listing refs, changed behaviours, risk surfaces, unknowns, test entry points and paths to details. Keep it factual. Store the following details under index/<member>/, with a symbol-to-shard map. Refresh affected shards only, referencing immutable unchanged ones by version. Never append historical diffs to the entry point.
+
+- **Patch**: complete git diff --binary and git diff --name-status -z from merge-base to head. Record runner, versions and relevant environment without secret values.
 
 - **Refs**: base, merge-base, head SHAs.
 - **Diff**: the command that reproduces it (`git diff <merge-base> <head>`), `--stat` output, and the commit list.
 - **Changed symbols**: per file, the functions, types, config keys or endpoints added, changed or removed.
-- **Call sites**: for each changed or removed symbol, every place it is used across the repo, found by search: `file:line` plus the calling line quoted. Write `none found` when the search finds none.
+- **Call sites**: for each changed or removed symbol, every place it is used across the repo, found by search: `file:line` plus the calling line quoted. Assign stable caller IDs. Start with git grep at old and new versions across members. Follow interfaces, aliases, dynamic registration, generated bindings and config to implementations. Zero hits alone cannot rule out callers. Record search scope, proven absence or unresolved reachability.
 - **Conventions**: paths of files that document how code is written here (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `CODING_STANDARDS.md`, linters' configs).
 - **Tests**: how the project runs its tests, and which tests touch the changed files.
 - **Operational context**: for each changed job, pipeline or script that runs on its own: what triggers it, and who; which parameters come from upstream, and where they are set; which output names or paths are built from values that repeat on a rerun; every external exit (storage, NAS, mail, chat, console log) with its retention or tag; which step cleans up resources created mid-run. Write `none` when the change has no such thing, and `not found` for an item the repo does not show.
@@ -48,6 +50,10 @@ Write `$STATE/fact-pack.md` with these sections:
 
 Facts only. Opinions about the change do not belong in either file.
 
-The fact pack is complete when every changed symbol has a call-site list or `none found`, and every section above is present.
+## Coverage
 
-Return one line: the path of each file you wrote, and the `source:` value when you wrote `goal.md`.
+Before finding, freeze expected.json from the union of acceptance IDs (including missing implementations), changed behaviours and caller inventory. Key by stable behaviour ID. Include member, version, requirement IDs, symbols, dependencies including provider versions, expected caller IDs, test paths and applicable drift. Reconcile discoveries by adding expectations before checking them. Never derive scope from completed work.
+
+Keep results.json separately. For each behaviour record version, checked caller IDs with evidence paths, tests and outcomes, and goal, regression, edge, design, drift and sweep statuses. Start pending. Require checked with accessible versioned evidence, blocked with reason and next check, or not-applicable with proof (e.g. no relevant drift). For an inapplicable aspect of a required lens, document the check establishing that fact. Store per-finder files and merge centrally.
+
+Compare expected minus evidenced caller IDs as sets per behaviour, plus missing rows, stale versions, invalid paths, unresolved reachability, missing acceptance, blocked tests and incomplete lenses. Recheck only gaps. Keep unfillable gaps and concrete next steps for the report.

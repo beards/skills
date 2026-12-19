@@ -15,6 +15,19 @@ Pick the strongest evidence the Finding allows:
 
 To reach a real environment (a running service, a database, a device), use an installed skill or project instruction that covers it. Read-only access and anything local or isolated is fine. Ask the user before anything that changes a shared system: deploying, writing to a shared database, calling an external write API, commenting anywhere. The reviewed branch stays untouched.
 
+## Compare and challenge
+
+1. Establish a reachable input and actual runtime conditions. Name the externally observable consequence. Trace the same input through the merge-base and head including the former provider. For a replacement test both equivalent dependency failures and failures introduced by the new dependency. Identify the changed line that introduces or expands exposure, or the explicit requirement that is missed.
+2. Actively seek the strongest disproof: validation, atomicity, retry, alternate output, feature flag, consumer invariant or upstream constraint. A test exercises only its asserted outcomes. An error return does not model sudden termination. Verify library semantics at the pinned version. Record how to distinguish remaining possibilities.
+3. Separate a demonstrated malfunction from an inferred expectation. An intentional tradeoff is a defect only with a violated requirement or concrete unintended harm. When only the contract, deployment state or attribution is unknown, say exactly that. A reproduced unchanged defect is pre-existing unless newly exposed or contrary to the Goal.
+4. Resolve each scenario separately before merging by the same fix. Preserve disputed and untested sibling scenarios even when another is confirmed. Never promote one successful trace into confirmation of a different outcome.
+
+### Admission to the confirmed list
+
+For a changed default, inspect both its stated purpose and an observable unintended failure. An explicit choice alone neither proves safety nor establishes a bug. A hypothetical deployment, unsupported input, unmeasured timeout or unknown retention obligation needs evidence before promotion. Put conflicting requirements under UNVERIFIABLE with a deciding question. A refuted defect can still merit a concise tradeoff note.
+
+For a build or rollout gate, check the actual target and effective command. Keep verified integration blockers visible in the merge verdict even when no runtime defect exists. Count them separately. Never turn a future release dependency into a current blocker without evidence.
+
 ## Decide
 
 - **CONFIRMED**: your evidence shows the scenario happens.

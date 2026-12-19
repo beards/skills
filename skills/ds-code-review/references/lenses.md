@@ -4,6 +4,18 @@ You review one change through the Lenses your brief names, one after another, gi
 
 **The code is the only fact.** Comments, docstrings, the PR description, error and log messages and test names are claims: check each against the code, and never count one as evidence that something holds. A claim the code breaks is a Finding.
 
+## Trace changed boundaries
+
+Pick applicable rows by behaviour. Write compact evidence next to the existing coverage ID, including any unresolved branch. No boilerplate for unrelated rows.
+
+| When the change touches | Trace from input to every observable outcome |
+|---|---|
+| Durable work or migration | Inspect the pinned runner, framework defaults, lock, transaction span and completion marker. At each durable boundary distinguish returned error, abrupt process loss with no cleanup, and lost acknowledgement. Restart on the exact persisted state. Can retry skip work, duplicate it or publish a partial result? Check rollback separately. |
+| Replaced service, cached setting or default | Compare present, absent, unavailable and stale values through cold and warm paths. Follow each consumer to side effects, artifacts, telemetry and recovery. Check whether failure becomes success and who retries. |
+| Filtering, early return, deferred work | Separate intended populations for persistence, notification, accounting and history. Try empty and partially filtered sets, server-completed work and aborted commits. |
+| Producers and consumers | Round-trip every supported state across writers, readers, storage and UI, including old data and omitted vs explicit values. Can an unrelated edit still save? Compare ordering and units across layers, totals beyond the last page, fan-out against actual limits. |
+| Release or configuration | Check the actual target, flags, pinned dependencies, rollout order and lifecycle of retained data. Distinguish a current failure from a prerequisite for a different target. |
+
 ## What you report
 
 Report every problem you can tie to a concrete failure, however minor. Filtering is the verifier's job, so a Finding you hold back is a problem lost. Each Finding has all of:
@@ -46,4 +58,4 @@ Is there a simpler, more direct way? Abstractions, parameters or configuration w
 Do newer commits on the base collide with this change? For each commit under Base drift in the fact pack: does it implement the same thing (duplicate), change an assumption this change relies on (semantic conflict, even when the merge is clean), or touch the same lines (textual conflict)? Cite the base commit SHA.
 
 ### sweep
-First write your own concerns to sweep-notes.md from the inventory and source alone. Then read compact main Findings and Checked lines, including evidence pointers. A `Checked` line whose test ran only the normal path, checked only some outcomes, or dismisses more than the concern it names, is not refuted: list it under `## Reopened` as `<finder>: <location>` and work it as your own concern. Then hunt what the other Lenses leave behind: error-handling paths, tests that do not actually exercise the change or that were weakened or deleted, missing tests for a bug fix, security (injection, authorization), secrets (trace every new secret value, such as a signed URL, token or key, to every exit it reaches: echo or log, rendered template, notification, artifact, file; report all exits in one Finding), migrations and data compatibility, docs and public API contracts. Add missing scenarios and reopen weak dismissals. Preserve your initial notes.
+First work backwards from observable outputs, durable state and consumers to the changed producer. Write your own concerns to sweep-notes.md from the inventory and source alone. Test a different failure or boundary from the obvious happy path. Then read compact main Findings and Checked lines, including evidence pointers. A `Checked` line whose test ran only the normal path, checked only some outcomes, or dismisses more than the concern it names, is not refuted: list it under `## Reopened` as `<finder>: <location>` and work it as your own concern. Then hunt what the other Lenses leave behind: error-handling paths, tests that do not actually exercise the change or that were weakened or deleted, missing tests for a bug fix, security (injection, authorization), secrets (trace every new secret value, such as a signed URL, token or key, to every exit it reaches: echo or log, rendered template, notification, artifact, file; report all exits in one Finding), migrations and data compatibility, docs and public API contracts. Add missing scenarios and reopen weak dismissals. Preserve your initial notes.

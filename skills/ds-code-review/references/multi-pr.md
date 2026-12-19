@@ -25,6 +25,6 @@ A **Review set** is several PRs reviewed together, usually one change split acro
 ## Attribution and report (orchestrator)
 
 - An entry belongs to the member holding its `cause`. A cause in a Background PR or outside the set belongs to the member whose change exposes it; when none does, it is pre-existing.
-- Match prior comments per member, against that PR's own comments.
+- Match prior comments per member, against that PR's own comments. For stacked or sibling changes to shared files, inspect ancestry, simulate integration in isolation and check dependency pins. A clean textual merge does not establish compatibility. Distinguish the supported merge order from arbitrary permutations.
 - `report.md`: one header for the whole set (shared Goal, every member with its head, Background PRs listed), then one `## <member id>` section per reviewed member with its own verdict line and the severity, Unverifiable, Already raised and Pre-existing parts. One Stats part closes the report.
 - Posting to a PR uses only that PR's section.

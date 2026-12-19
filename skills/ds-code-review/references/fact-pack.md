@@ -35,6 +35,8 @@ kind: feature | bugfix | refactor | other
 
 ## 2. Build the fact pack
 
+For an authorized tracker, read each linked issue once per revision and share only its acceptance clauses plus provenance. Offline, preserve unavailable requirements as unknown. If a local call graph already exists, check its version and look up actual changed symbols when this helps discover callers. Verify against pinned base and head. An absent edge is inconclusive. Fall back to scoped Git or ripgrep searches. Do not rebuild graphs or send source externally for discovery.
+
 Write a fresh current fact-pack.md (aim for 1–3k tokens) listing refs, changed behaviours, risk surfaces, unknowns, test entry points and paths to details. Keep it factual. Store the following details under index/<member>/, with a symbol-to-shard map. Refresh affected shards only, referencing immutable unchanged ones by version. Never append historical diffs to the entry point.
 
 - **Patch**: complete git diff --binary and git diff --name-status -z from merge-base to head. Record runner, versions and relevant environment without secret values.
@@ -54,6 +56,6 @@ Facts only. Opinions about the change do not belong in either file.
 
 Before finding, freeze expected.json from the union of acceptance IDs (including missing implementations), changed behaviours and caller inventory. Key by stable behaviour ID. Include member, version, requirement IDs, symbols, dependencies including provider versions, expected caller IDs, test paths and applicable drift. Reconcile discoveries by adding expectations before checking them. Never derive scope from completed work.
 
-Keep results.json separately. For each behaviour record version, checked caller IDs with evidence paths, tests and outcomes, and goal, regression, edge, design, drift and sweep statuses. Start pending. Require checked with accessible versioned evidence, blocked with reason and next check, or not-applicable with proof (e.g. no relevant drift). For an inapplicable aspect of a required lens, document the check establishing that fact. Store per-finder files and merge centrally.
+Keep results.json separately. For each behaviour record version, checked caller IDs with evidence paths, tests and outcomes, and goal, regression, edge, design, drift and sweep statuses. For high-risk paths include boundary IDs for distinct outcomes and recovery checks in expected.json. Record the evidence or specific gap for each. Start pending. Require checked with accessible versioned evidence, blocked with reason and next check, or not-applicable with proof (e.g. no relevant drift). For an inapplicable aspect of a required lens, document the check establishing that fact. Store per-finder files and merge centrally.
 
-Compare expected minus evidenced caller IDs as sets per behaviour, plus missing rows, stale versions, invalid paths, unresolved reachability, missing acceptance, blocked tests and incomplete lenses. Recheck only gaps. Keep unfillable gaps and concrete next steps for the report.
+Use the coverage helper with evidence_dir when possible. Inspect all evidence contents. Compare expected minus evidenced caller IDs as sets per behaviour, plus missing rows, stale versions, invalid paths, unresolved reachability, missing acceptance, blocked tests and incomplete lenses. Recheck only gaps. Keep unfillable gaps and concrete next steps for the report.

@@ -25,7 +25,9 @@ Write `$STATE/report.md` in the language the user converses in (their agent inst
 5. **Unverifiable**: one line each, with what would settle it.
 6. **Already raised**: the `prior` matches, one line each with the comment's link. Link to the verdict or skipped status by ID.
 7. **Pre-existing problems**: one line each.
-8. **Stats**: Findings raised, already raised by others, refuted, confirmed (with the count per evidence level), unverifiable, nits and Suspicions (not verified), concerns dismissed by finders; path to `$STATE`.
+8. **Stats**: Show distinct confirmed current functional roots and integration blockers separately. A blocker still affects the merge decision. Keep tradeoffs, unknowns and prior behaviour out of the functional count. Then list Findings raised, already raised by others, refuted, confirmed (with the count per evidence level), unverifiable, nits and Suspicions (not verified), concerns dismissed by finders; path to `$STATE`.
+
+Include a short base → head comparison or the violated acceptance clause and the strongest countercheck in each confirmed item. Link the detailed trace instead of copying it. Keep conditional release gates separate from defects in the current target.
 
 Before delivery, verify every artifact link resolves and every reviewed identity and SHA matches the pinned manifest. Repair missing artifacts or mark the affected scope pending.
 

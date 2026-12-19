@@ -59,6 +59,74 @@ def compare(old, new):
     return actions
 
 
+def evidence_exists(base, pointer):
+    if not isinstance(pointer, str) or not pointer.strip():
+        return False
+    if base is None:
+        return True
+    try:
+        relative = Path(pointer)
+        if relative.is_absolute():
+            return False
+        path = (base / relative).resolve(strict=True)
+        return base in path.parents and path.is_file() and path.stat().st_size > 0
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
+def reconcile(candidates, verdicts, evidence_dir):
+    """Reject incomplete or contradictory records before counting confirmed roots."""
+    base = Path(evidence_dir).resolve(strict=True)
+    if not base.is_dir():
+        raise ValueError("not an evidence directory")
+    if not isinstance(candidates, list) or not all(
+        isinstance(key, str) and key.strip() for key in candidates
+    ):
+        raise ValueError("expected a list of nonblank candidate IDs")
+    if len(candidates) != len(set(candidates)):
+        raise ValueError("duplicate candidate ID")
+    seen = set()
+    gaps = {}
+    entries = []
+    for row in verdicts:
+        key = row["id"]
+        if key not in candidates or key in seen:
+            raise ValueError("unexpected or duplicate verdict: " + key)
+        seen.add(key)
+        status = row["verdict"]
+        item = {"id": key, "verdict": status}
+        if status in ("CONFIRMED", "REFUTED"):
+            required = ["scenario", "counter", "evidence"]
+            if status == "CONFIRMED":
+                required.extend(["impact", "delta"])
+                if row.get("severity") not in ("must-fix", "should-fix", "nit"):
+                    gaps.setdefault(key, []).append("severity")
+                if type(row.get("preexisting")) is not bool:
+                    gaps.setdefault(key, []).append("preexisting")
+                item.update(severity=row.get("severity"), preexisting=row.get("preexisting"))
+            if row.get("level") not in ("reproduced", "ran", "traced", "pointed"):
+                gaps.setdefault(key, []).append("level")
+            for field in required:
+                if not isinstance(row.get(field), str) or not row[field].strip():
+                    gaps.setdefault(key, []).append(field)
+            if "evidence" not in gaps.get(key, []) and not evidence_exists(
+                base, row["evidence"]
+            ):
+                gaps.setdefault(key, []).append("evidence")
+        elif status == "skipped":
+            if row.get("kind") not in ("nit", "suspicion") or row.get("material") is not False:
+                gaps[key] = ["cannot skip material or unclassified item"]
+        elif status != "UNVERIFIABLE":
+            gaps[key] = ["invalid verdict"]
+        if key in gaps:
+            item = {"id": key, "verdict": "UNVERIFIABLE"}
+        entries.append(item)
+    for key in sorted(set(candidates) - seen):
+        gaps[key] = ["missing verdict"]
+        entries.append({"id": key, "verdict": "UNVERIFIABLE"})
+    return {"entries": entries, "gaps": gaps}
+
+
 def decide(entries, gaps):
     blockers, unknown = set(), set()
     should = False
@@ -94,29 +162,46 @@ def decide(entries, gaps):
 LENSES = ("goal", "regression", "edge", "design", "drift", "sweep")
 
 
-def coverage(expected, results, changed=()):
+def coverage(expected, results, changed=(), evidence_dir=None):
     """Expected rows are frozen before finding. Results are keyed by behaviour."""
     gaps = {}
+    base = Path(evidence_dir).resolve(strict=True) if evidence_dir is not None else None
+    dirty = set(changed)
+    consumers = {}
+    for name, row in expected.items():
+        for dep in row["deps"]:
+            consumers.setdefault(dep, set()).add(name)
+    todo = list(dirty)
+    while todo:
+        for consumer in consumers.get(todo.pop(), ()):
+            if consumer not in dirty:
+                dirty.add(consumer)
+                todo.append(consumer)
     for name, row in expected.items():
         actual = results.get(name, {})
         if (
             not row.get("version")
             or actual.get("version") != row["version"]
-            or set(changed).intersection(row["deps"])
+            or name in dirty
         ):
             gaps[name] = ["refresh"]
             continue
         missing = []
         for caller in sorted(set(row["callers"])):
-            if not actual.get("callers", {}).get(caller):
+            if not evidence_exists(base, actual.get("callers", {}).get(caller)):
                 missing.append("caller:" + caller)
+        for field in ("requirements", "tests", "boundaries"):
+            for check in sorted(set(row.get(field, []))):
+                if not evidence_exists(base, actual.get(field, {}).get(check)):
+                    missing.append(field + ":" + check)
         for lens in LENSES:
             item = actual.get("lenses", {}).get(lens, {})
-            if item.get("status") == "checked" and item.get("evidence"):
+            if item.get("status") == "checked" and evidence_exists(base, item.get("evidence")):
                 continue
             if (
                 item.get("status") == "not-applicable"
-                and item.get("reason")
+                and isinstance(item.get("reason"), str)
+                and item["reason"].strip()
                 and lens == "drift"
             ):
                 continue
@@ -128,6 +213,20 @@ def coverage(expected, results, changed=()):
         "complete": len(expected) - len(gaps),
         "gaps": gaps if expected else {"inventory": ["missing"]},
     }
+
+
+def write_ranges(directory):
+    """Map complete file blocks to inclusive patch lines without parsing quoted paths."""
+    with (directory / "diff").open("rb") as patch, (directory / "ranges").open("wb") as out:
+        start = 0
+        header = b""
+        for n, line in enumerate(patch, 1):
+            if line.startswith(b"diff --git "):
+                if start:
+                    out.write(f"{start}-{n-1} ".encode() + header)
+                start, header = n, line
+        if start:
+            out.write(f"{start}-{n} ".encode() + header)
 
 
 def collect(repo, head, base, directory):
@@ -146,13 +245,14 @@ def collect(repo, head, base, directory):
     tip, sha = resolve(head), resolve(base)
     merge = git("merge-base", sha, tip)
     for name, args in {
-        "diff": ["diff", "--no-ext-diff", "--binary", merge, tip],
+        "diff": ["diff", "--no-ext-diff", "--no-textconv", "--binary", merge, tip],
         "files": ["diff", "--name-status", "-z", merge, tip],
         "commits": ["log", "--oneline", merge + ".." + tip],
         "drift": ["log", "--oneline", "--name-status", merge + ".." + sha],
     }.items():
         with (directory / name).open("wb") as output:
             git(*args, output=output)
+    write_ranges(directory)
     return {"head": tip, "base": base, "sha": sha, "merge": merge}
 
 
@@ -244,6 +344,7 @@ def main():
             "compare",
             "coverage",
             "decide",
+            "reconcile",
             "key",
             "depth",
         ],

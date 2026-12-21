@@ -9,6 +9,7 @@ Repo conventions checked here (see AGENTS.md and docs/adr/):
   - every skill has a row in the root README.md
 Then the external validators: skills-ref (Agent Skills spec), `gh skill publish --dry-run`,
 and `npx skills add . --list` (the only install channel must discover every skill).
+Last, the unit tests under tests/ (for skills' helper scripts), with the standard library runner.
 """
 
 import re
@@ -113,6 +114,9 @@ def main() -> int:
         for skill_dir in skill_dirs:
             if listing and skill_dir.name not in listing:
                 fail(f"npx skills does not discover {skill_dir.name}")
+
+    if (ROOT / "tests").is_dir():
+        run([sys.executable, "-m", "unittest", "discover", "-s", "tests"], "unit tests")
 
     for e in errors:
         print(f"✗ {e}", file=sys.stderr)

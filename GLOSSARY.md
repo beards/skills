@@ -50,6 +50,14 @@ A merged or closed PR included in a Review set for context only; no problem is r
 A review of a change after an earlier finished review, covering only what changed since and whether the problems it reported still hold.
 _Avoid_: Re-review, second pass, incremental review
 
+**Depth**:
+How much independent checking one review buys: quick (one agent finds and verifies), standard (fresh subagents per step), or deep (standard plus a Coverage inventory and wider verification).
+_Avoid_: Mode, level, effort
+
+**Coverage inventory**:
+In a deep review, the list of changed behaviours, fixed before finding, with the callers, requirements and Lenses each must be checked against, and a record of where each check's evidence is.
+_Avoid_: Coverage matrix, checklist
+
 **Fact pack**:
 The judgement-free record of a change under review (its Goal, diff, changed files and relevant call sites) that every Lens starts from.
 _Avoid_: Context summary, brief
@@ -63,7 +71,7 @@ A suspected problem tied to a concrete location and a concrete failure scenario.
 _Avoid_: Issue, comment
 
 **Suspicion**:
-A concern a finder could neither turn into a Finding nor refute by testing it, listed in the report as not verified.
+A concern a finder could neither turn into a Finding nor refute by testing it, listed in the report as not verified unless a deep review verifies it.
 
 **Verdict**:
 The outcome of verifying a Finding: confirmed with evidence, refuted, or unverifiable.

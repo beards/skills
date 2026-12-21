@@ -24,7 +24,7 @@ kind: feature | bugfix | refactor | other
 ## Goal
 <2-5 sentences: what the change must achieve. For a bug: the symptom, and the expected behaviour.>
 ## Acceptance
-- <each concrete requirement, quoted from its source>
+- A1: <each concrete requirement, quoted from its source, with that source> (ids A1, A2, … stay fixed across rounds)
 ## Sources
 - <url or path> — <what it contributed>
 ## Unresolved
@@ -40,7 +40,7 @@ Write `$STATE/fact-pack.md` with these sections:
 - **Refs**: base, merge-base, head SHAs.
 - **Diff**: the command that reproduces it (`git diff <merge-base> <head>`), `--stat` output, and the commit list.
 - **Changed symbols**: per file, the functions, types, config keys or endpoints added, changed or removed.
-- **Call sites**: for each changed or removed symbol, every place it is used across the repo, found by search: `file:line` plus the calling line quoted. Write `none found` when the search finds none.
+- **Call sites**: for each changed or removed symbol, every place it is used across the repo, found by search: `file:line` plus the calling line quoted. Follow interfaces, aliases, registration by name, generated bindings and config keys to the code that actually runs. Write `none found` with the searches you ran when they find none; zero hits on one spelling does not rule out callers.
 - **Conventions**: paths of files that document how code is written here (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `CODING_STANDARDS.md`, linters' configs).
 - **Tests**: how the project runs its tests, and which tests touch the changed files.
 - **Operational context**: for each changed job, pipeline or script that runs on its own: what triggers it, and who; which parameters come from upstream, and where they are set; which output names or paths are built from values that repeat on a rerun; every external exit (storage, NAS, mail, chat, console log) with its retention or tag; which step cleans up resources created mid-run. Write `none` when the change has no such thing, and `not found` for an item the repo does not show.

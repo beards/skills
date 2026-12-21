@@ -1,17 +1,20 @@
-# Optional Python 3 helper
+# Helper scripts
 
-Run `python3 <skill>/scripts/review.py ACTION request.json NEW_DIRECTORY`. Supply a JSON object with these keys. Success publishes result.json and any shards together. Read the summary and query details as needed. Nonzero exit means unavailable, never empty. Use fresh staging destinations and the same coordinator lock for manual and helper runs.
+Optional Python 3 scripts for mechanical work. Each one only reads the repository, the PR or `$STATE`; none of them judges the change. When one is unavailable or fails, do the same work by hand: a nonzero exit means no result, never an empty one.
 
-- branch takes repo (local path), ref and optional owner_repo (owner/repo for remote-backed branches). Use the returned identity verbatim.
-- depth takes requested (auto, quick, standard or deep), scope (local, feature or unknown), risks (array of Deep triggers), material and agents (booleans). Supply semantic assessments from the depth table. Record actual execution separately.
-- collect takes repo (local path), head and base (fetched refs or SHAs). Resolve with git rev-parse and git merge-base, gather patch, files, commits and drift. The ranges file maps each diff header to inclusive patch line numbers, including rename and binary sections. Treat quoted names as display text. Use the NUL-delimited files list for paths. Match fetched SHAs to metadata and retain the logical base ref in the snapshot.
-- github takes repo (owner/repo) and number. Use gh pr view and paginated APIs per entries.md. Separate metadata from comments before handing off. Hash relevant sorted comment fields including thread state. An empty successful collection is valid.
-- key takes snapshot. compare takes old and new snapshots per follow-up.md. Empty actions only mean equal recorded inputs. Check artifacts, environment and depth separately.
-- coverage takes expected and results objects per fact-pack.md and optional changed (transitive dependency IDs for invalidating old results before rechecking). Each expected row has version, callers (ID array) and deps (ID array). Each result has version, callers (ID to evidence path), lenses (name to status, evidence or reason object). The helper checks recorded IDs and nonempty pointers. Inspect their contents, tests and completeness manually.
-- decide takes entries (one current row per root with id, verdict, final severity for confirmed items and optional boolean preexisting) and gaps (array of unresolved checks). Use skipped only for nits and ordinary suspicions. Run separately per member and for the union using the priority in report.md.
+## review.py
 
-## Focused reading and validation
+`python3 <skill>/scripts/review.py ACTION REQUEST.json OUT_DIR` reads the action's arguments from the JSON object in `REQUEST.json` and writes `OUT_DIR/result.json`. `OUT_DIR` must not exist yet; the output appears all at once or not at all, so a failed run leaves nothing to clean up.
 
-- `python3 <skill>/scripts/navigate.py FILE [--hunks] [--start N --end M] [--limit 5000]` prints numbered lines or a diff overview. If the first line starts with MORE, repeat with the same range and mode plus the printed `--cursor`. Line+offset handles long lines. Only END closes the selected range. A hunk header is a search hint, never a complete symbol inventory. Use direct searches for small inputs.
-- coverage also follows dependencies transitively, including cycles. Optional expected requirements, tests and boundaries are arrays of IDs. Each corresponding results field maps IDs to evidence paths for settled checks. Keep pending checks absent. Set evidence_dir to the saved state directory to reject blank, missing, empty or out-of-tree pointers. Use relative file paths without line suffixes. Without that option only nonblank strings are checked. Inspect semantics yourself.
-- reconcile accepts candidates (unique root ID list), evidence_dir and verdicts. Every row has id and verdict. CONFIRMED and REFUTED require scenario, counter, level and evidence (nonempty file relative to evidence_dir). CONFIRMED also needs delta, impact, severity and boolean preexisting. Use UNVERIFIABLE when pending. Only nonmaterial skipped items may carry kind nit or suspicion and material false. A missing or incomplete decision becomes unknown. Inspect every claim separately. Pass returned entries and the combined coverage and reconciliation gap IDs to decide. Keep IDs of refutations and exclusions in the audit trail.
+| Action | Arguments | Result |
+|---|---|---|
+| `collect` | `repo` (local path), `head`, `base` (refs or SHAs already fetched) | `head`, `sha` (base), `merge` (merge-base). Also writes `diff`, `files` (`--name-status -z`), `commits`, `drift` (base commits since the merge-base, with files) and `ranges` (the patch line range of each file's section in `diff`) into `OUT_DIR`. |
+| `github` | `repo` (`owner/repo`), `number` | PR metadata plus every inline comment, review, conversation comment and review thread with its `isResolved`, all pages fetched. |
+| `decide` | `state` (absolute `$STATE`); optional `ids` (a Review set member's entry ids); optional `blocking` (from `coverage`) | `result` (the verdict line's rule from `references/report.md`), `blockers`, `should`, `unknown`, `gaps` (what each unknown verdict file lacks) and `entries`. |
+| `coverage` | `expected`, `results` (the JSON objects themselves, `references/deep.md`); optional `changed` (behaviour ids the delta touches); optional `evidence_dir` (`$STATE`) | `total`, `complete`, `gaps` per row, and the `blocking` rows. |
+
+`decide` reads `entries/*.md` and `verdicts/*.md` itself. It skips entries marked `verify: skipped`, and counts as UNVERIFIABLE a missing verdict file or one that lacks a header line or section `references/verify.md` requires, or whose `evidence:` path is not a non-empty file inside `$STATE`. It checks that each verdict is complete, not that it is right.
+
+## navigate.py
+
+`python3 <skill>/scripts/navigate.py FILE [--hunks] [--start N --end M] [--limit 5000] [--cursor C]` prints numbered lines of a long file or diff, or with `--hunks` one line per file and hunk header of a diff. When the first line starts with `MORE`, run it again with the same arguments plus the printed `--cursor`; only `END` means the range is done. A hunk header is a hint for where to search, not a list of changed symbols.

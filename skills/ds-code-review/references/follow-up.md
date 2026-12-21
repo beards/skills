@@ -10,7 +10,7 @@ A **Follow-up review** reviews a change again after a finished review, covering 
 3. **Delta.** Take the old merge-base and head from `$PREV/state.md`.
    - Merge-base unchanged: the delta is `git diff <old head> <new head>`.
    - Merge-base moved (a rebase): run `git range-diff <old merge-base>..<old head> <new merge-base>..<new head>`. The delta is the new commits plus the old commits whose patch changed; commits that changed only by the rebase are not delta. The base's own new commits go to the `drift` lens.
-4. **`state.md`.** Create `$STATE/head/` at the new head as usual and write `state.md` with an extra line `round: <n + 1>   previous: <old head sha>` and these steps:
+4. **`state.md`.** Create `$STATE/head/` at the new head as usual and write `state.md`, keeping the Depth recorded in `$PREV/state.md` unless the user gave a Depth flag, with an extra line `round: <n + 1>   previous: <old head sha>` and these steps:
 
    ```markdown
    - [ ] 1 delta

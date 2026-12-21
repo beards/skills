@@ -4,11 +4,11 @@ A **Review set** is several PRs reviewed together, usually one change split acro
 
 ## Setting up (orchestrator)
 
-1. **Members.** Each argument is a PR URL or `owner/repo#n`; a bare number means the repo of the current directory. Give each member an id `<repo>-pr-<n>`. The target id is `group-<first member id>`.
+1. **Members.** Each argument is a PR URL or `owner/repo#n`; a bare number means the repo of the current directory. Give each member an id `<repo>-pr-<n>`. The target id is `group-` followed by the reviewed members' ids, sorted and joined by `+`, so the same set always finds the same state directory whatever order it was named in; Background PRs are left out of it.
 2. **Clones.** For each repo, use a clone in the current directory or a sibling directory whose `origin` remote matches. When there is none, run `gh repo clone <owner/repo> $STATE/clones/<repo>` without asking.
 3. **Background PRs.** A member that is merged or closed is a Background PR. Other members get the normal preflight; drop a member with an empty diff and tell the user.
-4. **Worktrees.** Every member, Background PRs included, gets `git -C <clone> worktree add --detach $STATE/head/<member id> <its head sha>`.
-5. **`state.md`** lists one line per member, in place of the single target lines: `<member id> | <url> | review or background | base | merge-base | head`.
+4. **Worktrees.** Every member, Background PRs included, gets `git -C <clone> worktree add --detach $STATE/head/<member id> <its head sha>`. A worktree made from another clone is recorded in `$STATE/worktrees.md` as `<clone> | <path>`, and removed with `git -C <clone> worktree remove --force <path>`.
+5. **`state.md`** keeps its first line (with `url: -`) and lists one line per member in place of the base and head line: `<member id> | <url> | review or background | base | merge-base | head`. Check each member's URL on resume as for a single PR.
 
 ## goal.md and the fact pack
 
@@ -26,5 +26,5 @@ A **Review set** is several PRs reviewed together, usually one change split acro
 
 - An entry belongs to the member holding its `cause`. A cause in a Background PR or outside the set belongs to the member whose change exposes it; when none does, it is pre-existing.
 - Match prior comments per member, against that PR's own comments.
-- `report.md`: one header for the whole set (shared Goal, every member with its head, Background PRs listed), then one `## <member id>` section per reviewed member with its own verdict line and the severity, Unverifiable, Already raised and Pre-existing parts. One Stats part closes the report.
+- `report.md`: one header for the whole set (shared Goal, every member with its head, Background PRs listed), then one `## <member id>` section per reviewed member with its own verdict line (the helper's `decide` with that member's entry ids as `ids`) and the severity, Unverifiable, Already raised and Pre-existing parts. One Stats part closes the report.
 - Posting to a PR uses only that PR's section.

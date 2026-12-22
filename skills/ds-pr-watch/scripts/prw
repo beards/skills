@@ -93,7 +93,7 @@ ghk() {
 }
 
 QUERY='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){
- url title state isDraft author{login __typename} headRefName headRefOid baseRefName
+ url title state isDraft author{login __typename} headRefName headRefOid baseRefName baseRefOid mergeable
  reviews(last:100){nodes{databaseId author{login __typename} state body submittedAt updatedAt commit{oid}}}
  comments(last:100){nodes{databaseId author{login __typename} body createdAt updatedAt url}}
  reviewThreads(last:100){nodes{isResolved isOutdated path line comments(last:50){nodes{databaseId author{login __typename} body createdAt updatedAt url}}}}}}}'
@@ -124,6 +124,26 @@ news_for() {
            watermark:([\$items[].ts] | max // \"\"),
            new:[\$items[] | select(.ts > \$mark and ((.author as \$a | \$me | index(\$a)) | not)
                              and ((.author as \$a | \$ign | index(\$a)) | not) and ((.bot | not) or (.author as \$a | \$keep | index(\$a))))]}"
+}
+
+# A watch entry's merge conflict, updated from snapshot $s at time $t. Only on mine PRs: resolving it is the author's job.
+# .conflict = {head, base, base_ref, title, since, told} exists only while the PR is known to conflict; UNKNOWN changes nothing.
+# told only moves forward: none -> notified (desktop) -> shown (printed by check). A new head or a retarget starts a new
+# record. A base branch that only advances does not, because baseRefOid does not follow its tip.
+CONFLICT='if .role != "mine" or $s.state != "OPEN" or $s.mergeable == "MERGEABLE" then del(.conflict)
+    elif $s.mergeable == "CONFLICTING" and (.conflict | [.head, .base, .base_ref]) != [$s.headRefOid, $s.baseRefOid, $s.baseRefName]
+    then .conflict = {head:$s.headRefOid, base:$s.baseRefOid, base_ref:$s.baseRefName, title:$s.title, since:$t, told:"none"}
+    else . end'
+
+# The conflicts in watch.json as a JSON list of {key} + .conflict, only for the PRs given, if any.
+conflicts() {
+    jq -c '[to_entries[] | select(.value.role == "mine" and .value.conflict) | {key} + .value.conflict
+            | select($ARGS.positional == [] or (.key | IN($ARGS.positional[])))]' "$WATCH" --args "$@"
+}
+conflicts_told() { # list from conflicts, notified|shown; skips a record that another prw replaced or already marked shown
+    with_watch_lock watch_edit 'reduce $list[] as $c (.;
+        if .[$c.key].conflict | .told != "shown" and [.head, .base, .base_ref] == ($c | [.head, .base, .base_ref])
+        then .[$c.key].conflict.told = $told else . end)' --argjson list "$1" --arg told "$2"
 }
 
 has_news() { jq -e '(.new | length > 0) or .head_moved or .state_changed' >/dev/null <<<"$1"; }
@@ -157,14 +177,16 @@ unread_lines() {
     done
 }
 
-# inbox.md: the news in runs/pending.json (left by the last check or scheduled run), then the unread reports.
+# inbox.md: the news in runs/pending.json (left by the last check or scheduled run), then the merge conflicts, then the unread reports.
 write_inbox() {
-    local pending unread
+    local pending unread conflicting
     pending=$(cat "$PRW/runs/pending.json" 2>/dev/null || echo '[]')
     unread=$(unread_lines '"- \($line) — \(.url)"')
+    conflicting=$(conflicts | jq -r '.[] | "- \(.key) [mine] \(.title): merge conflict with \(.base_ref) since \(.since) — https://github.com/\(.key | sub("#"; "/pull/"))"')
     {
         echo "# PRs with news not yet evaluated, and merged or closed PRs no longer watched ($(now))"
         jq -c '.[]' <<<"$pending" | while read -r p; do echo "- $(one_line "$p") — $(jq -r .url <<<"$p")"; done
+        [ -z "$conflicting" ] || printf '\n## Merge conflicts\n%s\n' "$conflicting"
         [ -z "$unread" ] || printf '\n## Unread reports\n%s\n' "$unread"
     } >"$INBOX"
 }
@@ -231,7 +253,8 @@ cmd_ack() {
     write_inbox
 }
 
-# check [--quiet] [PR...]: prints one line per PR with news, then the unread reports; writes $PRW/runs/pending.json and inbox.md.
+# check [--quiet] [PR...]: prints one line per PR with news, one per merge conflict not shown before, then the unread reports;
+# writes $PRW/runs/pending.json and inbox.md. A conflict stays out of pending.json: there is nothing in it to evaluate.
 # A merged or closed PR is reported once more and then removed, unless it is reviewed and has news not yet
 # evaluated: that one stays until an evaluation (or `prw remove`) clears it, and a later check removes it.
 cmd_check() {
@@ -248,7 +271,7 @@ cmd_check() {
         fi
         while read -r k; do [ -n "$k" ] && keys+=("$k"); done < <(jq -r 'keys[]' "$WATCH")
     fi
-    local pending='[]' n
+    local pending='[]' n unknown=""
     for k in "${keys[@]}"; do
         [ "$(watch_get "$k" '!= null')" = true ] || { echo "$k: not watched (prw add $k)" >&2; continue; }
         local snap news
@@ -258,21 +281,36 @@ cmd_check() {
         if [ "$(jq .removed <<<"$news")" = true ]; then
             with_watch_lock watch_edit 'del(.[$k])' --arg k "$k"
         else
-            watch_set "$k" '.seen = {state:$st, head:$h, watermark:$w, at:$t}' \
+            watch_set "$k" ".seen = {state:\$st, head:\$h, watermark:\$w, at:\$t} | $CONFLICT" --argjson s "$snap" \
                 --arg st "$(jq -r .state <<<"$snap")" --arg h "$(jq -r .headRefOid <<<"$snap")" \
                 --arg w "$(jq -r .watermark <<<"$news")" --arg t "$(now)"
+            [ "$(jq -r .role <<<"$news") $(jq -r .mergeable <<<"$snap")" != "mine UNKNOWN" ] || unknown="$unknown $k"
         fi
         if has_news "$news" || [ "$(jq .removed <<<"$news")" = true ]; then
             pending=$(jq --argjson n "$news" '. + [$n]' <<<"$pending")
             [ "$quiet" = 1 ] || one_line "$news"
         fi
     done
+    # GitHub computes mergeability only when asked, so the read above may just have started it. Read those PRs once more.
+    [ -z "$unknown" ] || sleep 3
+    for k in $unknown; do
+        [ "$(watch_get "$k" .role)" = mine ] || continue
+        snap=$(fetch_pr "$k") || snap='{"state":"OPEN","mergeable":"UNKNOWN"}'
+        watch_set "$k" "$CONFLICT" --argjson s "$snap" --arg t "$(now)"
+        [ "$(jq -r .mergeable <<<"$snap")" != UNKNOWN ] || echo "$k: cannot tell yet whether it has a merge conflict; the next check reads it again" >&2
+    done
     echo "$pending" >"$PRW/runs/pending.json"
     n=$(jq length <<<"$pending")
     write_inbox
     log "check: ${#keys[@]} watched, $n with news"
     [ "$quiet" = 0 ] || return 0
-    [ "$n" -gt 0 ] || echo "no news"
+    local all fresh old
+    all=$(conflicts "${keys[@]}"); fresh=$(jq -c 'map(select(.told != "shown"))' <<<"$all")
+    jq -r '.[] | "\(.key) [mine] \(.title): merge conflict with \(.base_ref), resolve it on the PR branch"' <<<"$fresh"
+    conflicts_told "$fresh" shown
+    [ "$n" -gt 0 ] || [ "$fresh" != '[]' ] || echo "no news"
+    old=$(jq 'map(select(.told == "shown")) | length' <<<"$all")
+    [ "$old" = 0 ] || echo "$old PR(s) still have a merge conflict reported before, see $INBOX"
     local unread; unread=$(unread_lines)
     [ -z "$unread" ] || printf '\nunread report(s) from runner evaluations; relay each line with its report, then prw ack <PR>:\n%s\n' "$unread"
 }
@@ -400,7 +438,14 @@ cmd_run_scheduled() {
     mkdir "$PRW/lock" 2>/dev/null || { log "scheduled: another run holds $PRW/lock"; return 0; }
     trap 'rmdir "$PRW/lock"' EXIT
     cmd_check --quiet
-    local pending n u rc=0
+    local pending n u rc=0 conflicting
+    # Before the early return: a conflict is told once on the desktop even when there is no other news.
+    conflicting=$(conflicts | jq -c 'map(select(.told == "none"))')
+    if [ "$conflicting" != '[]' ]; then
+        log "scheduled: $(jq length <<<"$conflicting") new merge conflict(s)"
+        notify "$(jq length <<<"$conflicting") of your PR(s) have a merge conflict. See $INBOX"
+        conflicts_told "$conflicting" notified
+    fi
     pending=$(cat "$PRW/runs/pending.json"); n=$(jq length <<<"$pending")
     [ "$n" -gt 0 ] || return 0
     u=$(cmd_usage) || rc=$?
@@ -477,7 +522,8 @@ prw remove PR...               stop watching
 prw role PR mine|reviewed|watch
 prw bind PR SESSION_ID [CWD]   pin the session that evaluations continue from
 prw list
-prw check [--quiet] [PR...]    zero-token check; lines for PRs with news, then unread reports; writes inbox.md
+prw check [--quiet] [PR...]    zero-token check; lines for PRs with news, new merge conflicts on
+                               your own PRs, then unread reports; writes inbox.md
 prw ack PR...                  the user has seen the PR's unread reports; clear them
 prw usage                      5h/7d usage; exit 0 under limits, 1 over, 2 unknown
 prw news PR                    context for evaluating in this session (news file, reference, report path)

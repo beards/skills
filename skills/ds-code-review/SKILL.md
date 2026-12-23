@@ -23,15 +23,15 @@ Small diff: inspect directly. Large change: start with the file ranges in `index
 
 ## Choose depth
 
-Default to auto. Accept at most one of `--quick`, `--standard`, `--deep`. `--full` independently disables cached review work. Record requested and effective depth, risk evidence, assignments and escalation reasons in state.md and summarize in the report. Classify by behaviour before finding and reassess as evidence arrives. Use line counts only to partition work.
+Default to auto. Accept at most one of `--quick`, `--standard`, `--deep`, and run exactly that depth. Never change an explicit depth, whatever the risk. When auto would have gone deeper, suggest a deeper rerun in the report. An interrupted run resumed without a flag keeps its recorded requested depth. `--full` independently disables cached review work. Record requested and effective depth, risk evidence, assignments and escalation reasons in state.md and summarize in the report. Under auto, classify by behaviour before finding, reassess as evidence arrives and only move deeper. Use line counts only to partition work.
 
 | Depth | Auto selection | Assignment |
 |---|---|---|
 | Deep | Public contract, migration, concurrency, release flow, cross-repo or unclear impact | Assign modules and a cross-module contract owner. Use independent sweep and independent verification for every non-nit Finding. |
-| Quick | Otherwise local with bounded impact | Main reviewer prepares facts, reviews, performs a second sweep and verifies. Escalate material concerns to at least Standard. |
+| Quick | Otherwise local with bounded impact | Main reviewer prepares facts, reviews, performs a second sweep and verifies. Under auto, escalate material concerns to at least Standard. |
 | Standard | Other feature work | Independent sweep and independent attempts to refute high-impact or disputed entries. Main verifies the rest individually. |
 
-Even for explicit shallow requests, escalate high-risk scope to Deep. Use fresh independent agents when permitted, with stronger reasoning for disputes. Only parallelize disjoint work when appropriate. If unavailable, perform each pass sequentially and label self-checks. Keep every lens, applicable drift, sweep and coverage in all modes. If resources run out, checkpoint outstanding IDs and steps, report gaps and resume later. Never truncate necessary checks to meet a token budget.
+Where the effective depth assigns independent work, use fresh agents when permitted, with stronger reasoning for disputes. Only parallelize disjoint work when appropriate. If unavailable, perform each pass sequentially and label self-checks. Keep every lens, applicable drift, sweep and coverage in all modes. If resources run out, checkpoint outstanding IDs and steps, report gaps and resume later. Never truncate necessary checks to meet a token budget.
 
 ## Step 2: Find
 

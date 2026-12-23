@@ -322,15 +322,19 @@ def depth(requested="auto", scope="unknown", risks=(), material=False, agents=Fa
         raise ValueError("choose one depth")
     if risks or scope not in ("local", "feature"):
         mode, reason = "deep", list(risks) or ["unknown impact"]
-    elif requested != "auto":
-        mode, reason = requested, ["explicit request"]
     else:
         mode, reason = ("quick" if scope == "local" else "standard"), [scope]
     if mode == "quick" and material:
         mode = "standard"
         reason.append("material concern")
+    suggest = None
+    if requested != "auto":
+        order = ("quick", "standard", "deep")
+        if order.index(mode) > order.index(requested):
+            suggest = mode
+        mode, reason = requested, ["explicit request", *reason]
     sweep = "independent" if agents and mode != "quick" else "self-check"
-    return {"mode": mode, "reason": reason, "sweep": sweep}
+    return {"mode": mode, "reason": reason, "sweep": sweep, "suggest": suggest}
 
 
 def main():

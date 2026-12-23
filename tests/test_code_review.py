@@ -183,18 +183,27 @@ class Review(unittest.TestCase):
             ("large formatting change", {"scope": "local"}, "quick"),
             ("feature", {"scope": "feature"}, "standard"),
             ("unknown impact", {}, "deep"),
-            ("override", {"requested": "quick", "risks": ["migration"]}, "deep"),
-            (
-                "new concern",
-                {"requested": "quick", "scope": "local", "material": True},
-                "standard",
-            ),
+            ("new concern", {"scope": "local", "material": True}, "standard"),
         ]
         for case, inputs, expected in cases:
             with self.subTest(case):
                 plan = review.depth(**inputs)
                 self.assertEqual(plan["mode"], expected)
                 self.assertEqual(plan["sweep"], "self-check")
+                self.assertIsNone(plan["suggest"])
+        explicit = [
+            ("quick", {"risks": ["migration"]}, "deep"),
+            ("quick", {"scope": "local", "material": True}, "standard"),
+            ("quick", {"scope": "local"}, None),
+            ("standard", {}, "deep"),
+            ("standard", {"scope": "local"}, None),
+            ("deep", {"scope": "local"}, None),
+        ]
+        for requested, inputs, suggest in explicit:
+            with self.subTest(requested=requested, **inputs):
+                plan = review.depth(requested=requested, **inputs)
+                self.assertEqual(plan["mode"], requested)
+                self.assertEqual(plan["suggest"], suggest)
         self.assertEqual(
             review.depth(agents=True, scope="feature")["sweep"], "independent"
         )

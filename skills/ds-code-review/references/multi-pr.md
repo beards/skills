@@ -8,7 +8,7 @@ A **Review set** is several PRs reviewed together, usually one change split acro
 2. **Clones.** For each repo, use a clone in the current directory or a sibling directory whose `origin` remote matches. When there is none, run `gh repo clone <owner/repo> $STATE/clones/<repo>` without asking.
 3. **Background PRs.** A member that is merged or closed is a Background PR. Other members get the normal preflight; drop a member with an empty diff and tell the user.
 4. **Worktrees.** Every member, Background PRs included, gets `git -C <clone> worktree add --detach $STATE/head/<member id> <its head sha>`. A worktree made from another clone is recorded in `$STATE/worktrees.md` as `<clone> | <path>`, and removed with `git -C <clone> worktree remove --force <path>`.
-5. **`state.md`** keeps its first line (with `url: -`) and lists one line per member in place of the base and head line: `<member id> | <url> | review or background | base | merge-base | head`. Check each member's URL on resume as for a single PR.
+5. **`state.md`** keeps its first line (with `url: -`) and lists one line per member in place of the base and head line: `<member id> | <url> | review or background | base | merge-base | head`. Check each member's URL on resume as for a single PR. The set has one Depth: `auto` judges all reviewed members together, so a set that spans repos is `deep`.
 
 ## goal.md and the fact pack
 

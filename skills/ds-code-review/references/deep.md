@@ -1,6 +1,6 @@
 # Deep review
 
-A `--deep` review adds three things to a standard one: a **Coverage inventory** that shows every changed behaviour was checked from every Lens, verification of high-impact Suspicions, and verification of `prior` matches. Everything in the other reference files still applies; this file says only what changes.
+A `deep` review adds three things to a standard one: a **Coverage inventory** that shows every changed behaviour was checked from every Lens, verification of high-impact Suspicions, and verification of `prior` matches. Everything in the other reference files still applies; this file says only what changes.
 
 ## Coverage inventory (fact-pack subagent, step 1)
 

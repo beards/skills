@@ -51,7 +51,7 @@ A review of a change after an earlier finished review, covering only what change
 _Avoid_: Re-review, second pass, incremental review
 
 **Depth**:
-How much independent checking one review buys: quick (one agent finds and verifies), standard (fresh subagents per step), or deep (standard plus a Coverage inventory and wider verification).
+How much independent checking one review buys: quick (one agent finds and verifies), standard (fresh subagents per step), or deep (standard plus a Coverage inventory and wider verification). Picked from the risk of the change unless the user names one.
 _Avoid_: Mode, level, effort
 
 **Coverage inventory**:

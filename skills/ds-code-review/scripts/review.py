@@ -103,7 +103,7 @@ def reconcile(state, ids=None):
 
 
 def merge_verdict(entries, blocking=()):
-    """Apply report.md's verdict rules. `blocking` lists --deep coverage gaps that block."""
+    """Apply report.md's verdict rules. `blocking` lists deep coverage gaps that block."""
     blockers, should, unknown, open_risk = set(), set(), set(), False
     for entry in entries:
         verdict = entry.get("verdict")

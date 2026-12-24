@@ -11,6 +11,7 @@ A **Follow-up review** reviews a change again after a finished review. It covers
    - Merge-base moved: `git range-diff <old merge-base>..<old head> <new merge-base>..<new head>`. The delta is the new, edited and dropped commits. Commits that changed only by the rebase are not delta. The base's own new commits go to the `drift` lens.
 4. **Full review instead** only when what the change must achieve differs, or `range-diff` cannot pair most old commits with new ones. Tell the user which. The delta's size alone is no reason, and neither is an edited description. In a Review set, one such member makes the whole set a full review. A full review started this way, or by `--full`, does steps 1 to 4 from scratch. It uses `$PREV` only to continue the ids and to find posted threads.
 5. **Carry over.** Copy `entries/`, `verdicts/`, `evidence/`, `checked.md`, `prior-comments.md`, `prior-match.md` and `fact-pack.md` from `$PREV` to `$STATE`. Then delete the copied verdict of every item the table below verifies again, so that one nobody gets to counts as UNVERIFIABLE. Append `## Follow-up <round>` to `fact-pack.md`: the delta's commits, its changed symbols and their call sites at the new head.
+   A round by an older version of this skill has no `depth:` (treat it as `standard`), and its verdicts name the level under `evidence:` and have no evidence file. Rewrite the header of each verdict you carry over to the format in `references/verify.md`, and save the evidence it quotes to `$STATE/evidence/<id>/`.
 
 ## Find
 

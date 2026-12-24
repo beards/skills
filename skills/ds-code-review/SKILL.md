@@ -29,7 +29,7 @@ Default to auto. Accept at most one of `--quick`, `--standard`, `--deep`, and ru
 | Depth | Auto selection | Assignment |
 |---|---|---|
 | Deep | The change itself alters a contract that another repo or a deployed client relies on, stored data or its migration, locking or concurrent behaviour, or the order of a release. Or you still cannot say what it affects after reading its call sites. | Assign modules and a cross-module contract owner. Use independent sweep and independent verification for every non-nit Finding. |
-| Quick | You can name everything it affects, and it adds no API or feature and leaves data access, error handling and locking as they were. | Main reviewer prepares facts, reviews, performs a second sweep and verifies. Under auto, escalate material concerns to at least Standard. |
+| Quick | You can name everything it affects, and it adds no API or feature and leaves data access, error handling and locking as they were. | No subagents: the main reviewer prepares the facts, reviews, runs the sweep as a self-check and verifies. Under auto, escalate material concerns to at least Standard. |
 | Standard | Anything else, and any doubt between Quick and Standard. | Independent sweep and independent attempts to refute high-impact or disputed entries. Main verifies the rest individually. |
 
 Judge what the change does, not which files it touches or how many lines it has. A dependency or toolchain bump, an addition that leaves existing callers as they were, or an edit beside a lock or in a release script that keeps its behaviour is not Deep for that reason alone.
@@ -45,7 +45,7 @@ Follow [references/setup.md](references/setup.md): Step 0 settles the target, th
 Run two passes using [references/lenses.md](references/lenses.md). Before each step check whether the head moved (setup).
 
 1. Main covers goal, regression, edge, design and applicable drift. Write findings/main.md or distinct files per module, plus compact Findings and Checked lines.
-2. The `sweep` finder records independent concerns first, then checks compact main results and writes `$STATE/findings/sweep.md`.
+2. Sweep writes `$STATE/findings/sweep.md`. In standard and deep an independent finder records its own concerns before it reads the main results. In quick, or when no subagent can be dispatched, it is a **self-check** by the main reviewer, labelled so in the file and the report.
 
 Follow [references/entries.md](references/entries.md) to merge roots, handle prior comments and rank nits. Before verifying, look for a Lens nobody ran, a call site nobody visited and an Acceptance item nobody checked, and complete those checks.
 

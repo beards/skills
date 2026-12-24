@@ -1,4 +1,3 @@
-import copy
 import subprocess
 import sys
 import tempfile
@@ -11,49 +10,8 @@ sys.path.insert(
 )
 import review
 
-OLD = {
-    "schema": 2,
-    "skill": "v2",
-    "goal": "g",
-    "sources": {"issue": "1"},
-    "comments": "open",
-    "members": {
-        "a/lib#1": {
-            "role": "review",
-            "head": "h",
-            "base": "main",
-            "sha": "b",
-            "merge": "m",
-        },
-        "a/app#2": {
-            "role": "review",
-            "head": "c",
-            "base": "main",
-            "sha": "b",
-            "merge": "m",
-        },
-    },
-}
-
 
 class Review(unittest.TestCase):
-    def test_refresh(self):
-        for field, action in [("head", "delta"), ("sha", "drift"), ("base", "drift")]:
-            new = copy.deepcopy(OLD)
-            new["members"]["a/lib#1"][field] = "changed"
-            self.assertIn("a/lib#1", review.compare(OLD, new)[action])
-        self.assertEqual(
-            review.compare(OLD, dict(OLD, comments="resolved")), {"match": True}
-        )
-        self.assertTrue(review.compare(OLD, dict(OLD, goal="new"))["full"])
-        self.assertTrue(review.compare({}, OLD)["full"])
-        self.assertEqual(review.compare(OLD, OLD), {})
-
-    def test_group(self):
-        other = copy.deepcopy(OLD)
-        other["members"]["b/app#2"] = other["members"].pop("a/app#2")
-        self.assertEqual(review.compare(OLD, other), {"full": "membership"})
-
     def test_caller_sets_and_provider(self):
         expected = {
             "app": {"version": "c", "callers": ["A", "B", "C"], "deps": ["lib.default"]}
@@ -112,7 +70,7 @@ class Review(unittest.TestCase):
             git("init", "-q", "-b", "main")
             git("commit", "-qm", "start", "--allow-empty")
             git("checkout", "-qb", "topic")
-            old = copy.deepcopy(OLD)
+            previous = None
             for step in ("main", "verify", "report"):
                 (root / "feature").write_text(step + "\n")
                 git("add", "feature")
@@ -120,54 +78,18 @@ class Review(unittest.TestCase):
                 folder = root / step
                 folder.mkdir()
                 member = review.collect(tmp, "topic", "main", folder)
-                new = copy.deepcopy(old)
-                new["members"]["a/lib#1"].update(member)
-                self.assertIn("delta", review.compare(old, new))
+                self.assertNotEqual(member["head"], previous)
                 self.assertIn("+" + step, (folder / "diff").read_text())
                 if step != "main":
                     self.assertNotIn("+main", (folder / "diff").read_text())
-                previous = old["members"]["a/lib#1"]["head"]
                 expected = {
                     step: {"version": member["head"], "callers": [], "deps": []}
                 }
                 stale = {step: {"version": previous}}
                 gaps = review.coverage(expected, stale)["gaps"]
                 self.assertEqual(gaps, {step: ["refresh"]})
-                old = new
+                previous = member["head"]
             self.assertIn("+main", (root / "main/diff").read_text())
-
-    def test_depth(self):
-        cases = [
-            ("one-line signature", {"risks": ["public contract"]}, "deep"),
-            ("large formatting change", {"scope": "local"}, "quick"),
-            ("feature", {"scope": "feature"}, "standard"),
-            ("unknown impact", {}, "deep"),
-            ("new concern", {"scope": "local", "material": True}, "standard"),
-        ]
-        for case, inputs, expected in cases:
-            with self.subTest(case):
-                plan = review.depth(**inputs)
-                self.assertEqual(plan["mode"], expected)
-                self.assertEqual(plan["sweep"], "self-check")
-                self.assertIsNone(plan["suggest"])
-        explicit = [
-            ("quick", {"risks": ["migration"]}, "deep"),
-            ("quick", {"scope": "local", "material": True}, "standard"),
-            ("quick", {"scope": "local"}, None),
-            ("standard", {}, "deep"),
-            ("standard", {"scope": "local"}, None),
-            ("deep", {"scope": "local"}, None),
-        ]
-        for requested, inputs, suggest in explicit:
-            with self.subTest(requested=requested, **inputs):
-                plan = review.depth(requested=requested, **inputs)
-                self.assertEqual(plan["mode"], requested)
-                self.assertEqual(plan["suggest"], suggest)
-        self.assertEqual(
-            review.depth(agents=True, scope="feature")["sweep"], "independent"
-        )
-        with self.assertRaises(ValueError):
-            review.depth(requested=["quick", "deep"])
 
     def test_atomic_retry(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -175,7 +97,7 @@ class Review(unittest.TestCase):
             request = root / "input"
             out = root / "step"
             request.write_text("{}")
-            command = [sys.executable, review.__file__, "compare", request, out]
+            command = [sys.executable, review.__file__, "coverage", request, out]
 
             def execute():
                 return subprocess.run(
@@ -184,7 +106,7 @@ class Review(unittest.TestCase):
 
             self.assertNotEqual(execute(), 0)
             self.assertFalse(out.exists())
-            request.write_text('{"old":{},"new":{}}')
+            request.write_text('{"expected":{},"results":{}}')
             self.assertEqual(execute(), 0)
             saved = (out / "result.json").read_bytes()
             self.assertNotEqual(execute(), 0)

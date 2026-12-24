@@ -1,12 +1,31 @@
 ## Step 0: Target, state, resume
 
-1. **Target.** The argument is a PR number, PR URL, or branch, plus an optional `--base <ref>` and an optional `--full` (review from scratch even after a finished review). With no argument: if the current branch has a PR (`gh pr view --json number`), review that PR; otherwise review the current branch against the default branch. Other hosting platforms: use an installed skill or project instruction that covers fetching their PRs; otherwise ask the user for the base and head refs. Several PRs (URLs or `owner/repo#n`) form a **Review set**: follow `references/multi-pr.md` as well, and hand it to every subagent along with its own reference file.
+1. **Target.** The argument is a PR number, PR URL, or branch, plus optional `--base <ref>`, `--full` (review from scratch even after a finished review) and at most one of `--quick`, `--standard` and `--deep` (see Choose depth in `SKILL.md`). With no argument: if the current branch has a PR (`gh pr view --json number`), review that PR; otherwise review the current branch against the default branch. Other hosting platforms: use an installed skill or project instruction that covers fetching their PRs; otherwise ask the user for the base and head refs. Several PRs (URLs or `owner/repo#n`) form a **Review set**: follow `references/multi-pr.md` as well, and hand it to every subagent along with its own reference file.
 2. **Target id.** `pr-<number>` for a PR, or `branch-<name>` with `/` replaced by `-`; a Review set uses the id `references/multi-pr.md` gives. Settle it after looking for related PRs (item 5). The id depends only on the target, so a later run, and any tool that looks for `pr-<number>`, finds the same directory.
-3. **State directory**, decided by the directory you were invoked in. Inside a git repo: if its `AGENTS.md` or `CLAUDE.md` names a location for working or scratch files *and* `git check-ignore` confirms that location is ignored, use `<that location>/ds-code-review/<target-id>/`; otherwise use `$(git rev-parse --path-format=absolute --git-common-dir)/ds-code-review/<target-id>/`. Outside any repo: `<current directory>/.ds-code-review/<target-id>/`. Call it `$STATE` below; always pass it to subagents as an absolute path. `state.md` there starts with `target: <target-id>   url: <PR url, or owner/repo:<branch> for a branch>`. When its `url:` names another PR, repository or branch, stop and tell the user: never mix two targets in one directory.
+3. **State directory**, decided by the directory you were invoked in. Inside a git repo: if its `AGENTS.md` or `CLAUDE.md` names a location for working or scratch files *and* `git check-ignore` confirms that location is ignored, use `<that location>/ds-code-review/<target-id>/`; otherwise use `$(git rev-parse --path-format=absolute --git-common-dir)/ds-code-review/<target-id>/`. Outside any repo: `<current directory>/.ds-code-review/<target-id>/`. Call it `$STATE` below; always pass it to subagents as an absolute path. When the `url:` in its `state.md` names another PR, repository or branch, stop and tell the user: never mix two targets in one directory.
 4. **Resolve refs.** When the repo has a remote, fetch the head (`git fetch origin pull/<n>/head` for a GitHub PR) and the base; a local branch with no remote uses the local refs. Record the head SHA and the merge-base.
 5. **Preflight.** Empty diff (`git diff <merge-base> <head>`): stop and tell the user. PR merged or closed: tell the user and ask whether to review anyway. Draft PRs are reviewed normally.
    **Related PRs.** For a single PR, look in its description and commit messages for links to other PRs marked as related in either direction ("depends on", "requires", "part of", "consumers"). Do this now, before any ticket is fetched. Add merged or closed ones as Background PRs without asking. For open ones, ask the user whether to review them together; each yes joins the Review set. When nobody can answer, review the one PR and list the open related PRs in the report header. Any second member makes this a Review set.
-6. **Pin and refresh.** Apply the snapshot and resume rules in follow-up.md on every run, including before returning a completed report, between steps and immediately before publishing a conclusion. Resolve the Goal in step 1 before deciding reuse. Work in a detached worktree at each pinned head under `$STATE/head/`. Record the round, targets and step checklist in state.md.
+6. **Resume**, when `$STATE/state.md` already exists:
+   - **A step not ticked**: continue from it at the recorded depth, or at the depth a flag now names. When the head moved since, follow **When the head moves** below.
+   - **Every step ticked**, and `--full` or a depth flag other than the recorded depth on the same head: start a full review in a new round (`references/follow-up.md`, Set up, item 1).
+   - **Every step ticked**, and the head moved, a ticket or the description changed what the change must achieve, or someone replied in a reported thread: a **Follow-up review**. Follow `references/follow-up.md`.
+   - **Every step ticked** otherwise: tell the user the report is current and give its path. When the base gained commits that touch the same files, add a `drift` check of those commits first.
+7. **Create** `$STATE/head/` as a detached worktree at the head SHA (`git worktree add --detach $STATE/head <sha>`) and write `$STATE/state.md`:
+
+   ```markdown
+   target: <target-id>   url: <PR url, or owner/repo:<branch>>
+   depth: quick | standard | deep   requested: auto | quick | standard | deep   reason: <one line; add each raise and its cause>
+   base: <base ref>   merge-base: <sha>   head: <sha>   round: <n>
+   - [ ] 1 goal and fact pack
+   - [ ] 2 find
+   - [ ] 3 verify
+   - [ ] 4 report
+   ```
+
+   Tick a step only once its output files exist, and append ` @<short head sha>`.
+
+**When the head moves** during a review: check the PR's head (`gh pr view <n> --json headRefOid`) or the branch ref before steps 2, 3 and 4, and before posting. When it moved, keep the finished work, add the new commits and their diff to `fact-pack.md`, move `$STATE/head` to the new head, review those commits through every Lens and run the remaining steps there. Verify again each verdict the new commits touch. When the head keeps moving, stop at one SHA and name it in the report. Never state a result for a revision nobody read.
 
 ## Step 1: Goal and fact pack
 

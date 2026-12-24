@@ -1,18 +1,51 @@
-# Snapshot and follow-up review
+# Follow-up review
 
-Pin snapshot.json for each round. Record schema 2, skill content digest, members keyed by identity with role, head SHA, base ref, base SHA (sha), merge-base (merge), sources with revisions or content digests, goal digest and separate comments digest including replies and resolution. Hash canonical JSON of Goal and stable acceptance IDs with text, normalizing line endings and trailing whitespace while preserving meaningful formatting. For branches use explicit no-comment and commit sources. Keep comment content away from finders.
+A **Follow-up review** reviews a change again after a finished review. It covers the **delta** (what changed since the last round) and the problems the last round left open. Everything in the other reference files still applies; this file says only what changes. Whoever the Depth assigns to a step does it here as well: a follow-up adds no subagents of its own.
 
-Before resume, cache reuse, step transitions and final decision refetch all inputs and compare. Check again before posting and renew approval for changed text. Failed refresh leaves affected scope pending. If inputs keep moving, stop with reviewed SHAs, outstanding ranges and Needs verification (retain Not ready for confirmed current blockers). Never certify an unseen revision.
+## Set up
 
-- Preserve each superseded snapshot and artifacts under rounds/<unique round>/, including interrupted work. Record previous round and pinned inputs per completed step. Resume only complete outputs matching their inputs. A finished matching report also requires complete coverage and the right depth: the one an explicit flag names or, without a flag, at least the one auto selects. Rebuild missing worktrees at pinned versions.
-- For legacy or partial state preserve originals, recover provable fields from logs and Git into a new round and mark everything else pending. Reconstruct missing posted links from account comments and posting notes by ID, location and title. Resolve uncertain matches before posting.
-- Recheck changed sources. Changed requirements, incompatible versions, changed role or membership, unreliable identity or unpairable rebase require full review of the set. Explain why. As with --full, discard cached judgments but preserve ID history, old scenarios for fresh checks and posting records.
-- Head movement even after main or verification requires git diff old-head new-head per member. For moved merge-base or rewritten history compare old and new merge-base..head ranges with git range-diff. Include new, edited and dropped patches and check changed context even for paired patches. Base movement alone refreshes drift including changed merge-base and effective diff.
-- Track member-qualified symbols, contracts, guards, config and tests for every Finding, Checked dismissal and coverage record. Follow changed dependencies transitively across consumers including unchanged heads and Background providers. Reopen affected REFUTED and pre-existing judgments. Expand uncertain dependencies to the module or entire set. Refresh expected coverage, run main and sweep on affected and new behaviours, verify affected items again. Check for regressions from fixes. Carry unaffected results only with original evidence version and documented proof of unchanged dependencies.
-- Comments alone refresh matching and affected judgments only. Rematch all current threads including prior posts. Verify claimed fixes and disputes against code. Resolution alone never clears a blocker.
-- Preserve IDs by root cause, allocate above the historical maximum. Carry unresolved items into the current decision even without delta. Retry unknowns when evidence becomes available. Record whether nit and suspicion causes changed. For previous Findings record fixed (refuted), accepted (objection holds), still present, partial or disputed with reasons and remaining scenarios. Keep unknowns explicit.
-- Link previous report and heads in the header. Summarize previous IDs, statuses, counts and thread links. Include live items in their usual sections once. After normal text approval reply in existing posted threads for updates, use new comments only for new issues and retain the posting ledger.
+1. **Rounds.** Move everything in `$STATE` except `rounds/` into `$STATE/rounds/<n>/`, where `<n>` is one more than the highest round already there. Call that directory `$PREV`. When posted comments are missing from `$PREV/posted.md`, rebuild it from the PR's comments by the reviewing account, matching each to an entry by location and title.
+2. **Goal.** Fetch the PR description and every ticket `goal.md` cites again. Copy `$PREV/goal.md` and compare what the change must achieve, by reading, not by hash: a description that only reports progress, fixes, tests or wording leaves the Goal as it was.
+3. **Delta**, from the merge-base and head in `$PREV/state.md`, per member in a Review set:
+   - Merge-base unchanged: `git diff <old head> <new head>`.
+   - Merge-base moved: `git range-diff <old merge-base>..<old head> <new merge-base>..<new head>`. The delta is the new, edited and dropped commits. Commits that changed only by the rebase are not delta. The base's own new commits go to the `drift` lens.
+4. **Full review instead** only when what the change must achieve differs, or `range-diff` cannot pair most old commits with new ones. Tell the user which. The delta's size alone is no reason, and neither is an edited description. In a Review set, one such member makes the whole set a full review. A full review started this way, or by `--full`, does steps 1 to 4 from scratch. It uses `$PREV` only to continue the ids and to find posted threads.
+5. **Carry over.** Copy `entries/`, `verdicts/`, `evidence/`, `checked.md`, `prior-comments.md`, `prior-match.md` and `fact-pack.md` from `$PREV` to `$STATE`. Then delete the copied verdict of every item the table below verifies again, so that one nobody gets to counts as UNVERIFIABLE. Append `## Follow-up <round>` to `fact-pack.md`: the delta's commits, its changed symbols and their call sites at the new head.
 
-## Safe writes
+## Find
 
-Elect one coordinator by atomic mkdir of a sibling lock keyed by target before touching state. If occupied, wait or verify the recorded owner is gone before recovery. Release on exit. Give workers distinct staging paths. Write temporary files alongside destinations, validate completeness and atomically rename. Commit each step marker last with input fingerprints and output manifest. On interruption preserve partial work separately and list remaining checks. Archive by unique round before replacement, preserving paths referenced by prior reports. Track created worktrees with path, repo and SHA in a per-round ledger. Never force-remove untracked worktrees.
+Run both passes on the delta and what depends on it. Look hardest at whether a fix for a previous problem breaks something else.
+
+- A new Finding belongs here only when its cause is in the delta or the delta exposes it.
+- New ids continue from the highest id in any round.
+- Reopen a `Checked` line, a REFUTED item or a pre-existing item when the delta changes the code, guard, config or test it rests on, directly or through a dependency.
+- Match only comments and replies that `$PREV/prior-comments.md` does not have. Leave out the review's own comments in `$PREV/posted.md`.
+
+## Verify previous items
+
+| Last round | This round |
+|---|---|
+| CONFIRMED must-fix or should-fix, `prior` matches included | verify again |
+| UNVERIFIABLE | verify again when the delta touches it or the missing evidence is now available; otherwise carry over |
+| REFUTED or pre-existing | carry over unless reopened |
+| nit or suspicion, not verified | carry over; note whether the delta touches its `cause` |
+
+A member with no delta carries every item over, except one whose thread gained a reply: verify that one again. A resolved thread or a reply that says "fixed" is a claim to check, never evidence.
+
+Give the verifier the entry, `$PREV/verdicts/<id>.md` and the comment thread with its replies. It judges the scenarios at the new head first and reads the replies after. It writes the usual verdict file, plus one header line:
+
+| `status:` | Meaning | `verdict:` |
+|---|---|---|
+| `fixed` | no scenario happens at the new head | REFUTED |
+| `accepted` | the author declined the change, and the reason holds | REFUTED |
+| `still-present` | the scenario happens as before | CONFIRMED |
+| `partial` | some scenarios remain | CONFIRMED |
+| `disputed` | the author declined the change, and the reason does not hold; quote it next to your evidence | CONFIRMED |
+
+## Report
+
+- The header says "Follow-up review, round `<n>`, against `<old head>`" and links `$PREV/report.md`.
+- **Previous items** comes before the severity parts: one line each with status, title and comment link. A carried-over item says `carried over`; a nit or suspicion says whether its cause was touched. `still-present`, `partial` and `disputed` items then get the usual block under their severity, once.
+- The verdict counts every open item, carried-over ones included. Stats add the count per status.
+
+When the user asks to post, answer each previous item in its own thread from `$PREV/posted.md`: one line for `fixed` or `accepted`, evidence and fix for the rest. New items get new comments. Copy the old lines into the new `$STATE/posted.md`, so the next round finds every thread.

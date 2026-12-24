@@ -9,36 +9,6 @@ import tempfile
 from pathlib import Path
 
 
-def compare(old, new):
-    """Return all required actions. Empty means equal inputs only."""
-    required = ("schema", "skill", "goal", "sources", "comments", "members")
-    for snap in (old, new):
-        if any(not snap.get(k) for k in required) or snap["schema"] != 2:
-            return {"full": "incomplete or incompatible snapshot"}
-        for member in snap["members"].values():
-            if not all(member.get(k) for k in ("role", "head", "base", "sha", "merge")):
-                return {"full": "incomplete member"}
-    for field in ("skill", "goal"):
-        if old[field] != new[field]:
-            return {"full": field}
-    if set(old["members"]) != set(new["members"]):
-        return {"full": "membership"}
-    actions = {}
-    for name, current in new["members"].items():
-        previous = old["members"][name]
-        if current["role"] != previous["role"]:
-            return {"full": "role"}
-        if current["head"] != previous["head"]:
-            actions.setdefault("delta", []).append(name)
-        if any(current[k] != previous[k] for k in ("base", "sha", "merge")):
-            actions.setdefault("drift", []).append(name)
-    if old["sources"] != new["sources"]:
-        actions["check_sources"] = True
-    if old["comments"] != new["comments"]:
-        actions["match"] = True
-    return actions
-
-
 def evidence_exists(base, pointer):
     if not isinstance(pointer, str) or not pointer.strip():
         return False
@@ -305,27 +275,6 @@ def github(repo, number):
     return data
 
 
-def depth(requested="auto", scope="unknown", risks=(), material=False, agents=False):
-    """Use semantic classifications supplied by the reviewer."""
-    if requested not in ("auto", "quick", "standard", "deep"):
-        raise ValueError("choose one depth")
-    if risks or scope not in ("local", "feature"):
-        mode, reason = "deep", list(risks) or ["unknown impact"]
-    else:
-        mode, reason = ("quick" if scope == "local" else "standard"), [scope]
-    if mode == "quick" and material:
-        mode = "standard"
-        reason.append("material concern")
-    suggest = None
-    if requested != "auto":
-        order = ("quick", "standard", "deep")
-        if order.index(mode) > order.index(requested):
-            suggest = mode
-        mode, reason = requested, ["explicit request", *reason]
-    sweep = "independent" if agents and mode != "quick" else "self-check"
-    return {"mode": mode, "reason": reason, "sweep": sweep, "suggest": suggest}
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -333,10 +282,8 @@ def main():
         choices=[
             "collect",
             "github",
-            "compare",
             "coverage",
             "decide",
-            "depth",
         ],
     )
     parser.add_argument("request", type=Path, help="JSON object of named arguments")

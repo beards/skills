@@ -18,7 +18,7 @@ Pick applicable rows by behaviour. Write compact evidence in your findings file,
 
 ## What you report
 
-Report every problem you can tie to a concrete failure, however minor. Filtering is the verifier's job, so a Finding you hold back is a problem lost. Each Finding has all of:
+Report every problem you can tie to a concrete failure, however minor. Filtering comes later, so a Finding you hold back is a problem lost. That includes one the fact pack's Review rules seem to cover. Each Finding has all of:
 
 ```markdown
 ### <short title>

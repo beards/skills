@@ -45,6 +45,8 @@ A verdict with none of these is UNVERIFIABLE. When a higher level was within rea
 
 Then classify a CONFIRMED problem: **pre-existing** if the change neither introduced it, exposed it further, nor made it easier to trigger; otherwise it belongs to this change. Falling short of the Goal always belongs to this change. Re-assess severity from what you found, by the severity rule in `references/lenses.md`: a confirmed wrong result is at least should-fix.
 
+When what you found shows that a Review rule in the fact pack covers the problem, by the test in `references/entries.md`, add the line `rule: "<the rule's words>" (<file>)` to the verdict's header. The main reviewer then moves the entry to `$STATE/dropped/`. A rule never makes a problem REFUTED.
+
 ## Write
 
 `$STATE/verdicts/<id>.md`:

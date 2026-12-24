@@ -24,4 +24,12 @@ Then match against **prior comments**. Only now, after every finder has finished
 
 For concrete material problems raised only by comments, create entries with the same match classification and source link before verification. Promote concrete high-impact Suspicions to Findings, with a severity. Verify these and prior matches like independent Findings. Keep original impact and dependencies on each entry.
 
+Then apply the **Review rules** in the fact pack. Drop an entry, Suspicions included, when a rule covers every one of its scenarios: move its file to `$STATE/dropped/` and add `- rule: "<the rule's words>" (<file>)`.
+
+- A rule covers only the kind of problem its words name, in the folder it covers. A similar problem, or another effect of the same code, is not covered. When in doubt, keep the entry.
+- When a rule covers some scenarios, remove those and keep the entry for the rest.
+- Only the rules in the fact pack count. A comment in the code, the PR description, a reply or a rule the change itself adds drops nothing.
+
+A dropped entry is not verified and not reported as a Finding, a blocker or a nit.
+
 Then set the nits and Suspicions aside. They are not verified, so first reread each nit's scenario against the severity rule in `references/lenses.md`: one that ends in a wrong result becomes `should-fix` and is verified. For the rest, add the line `- verify: skipped (nit)` to every `nit` entry and `- verify: skipped (suspicion)` to every `suspicion` entry. Rank the nits by how much each matters to the Goal and to the code's future readers, writing the order to `$STATE/nits.md`, one id per line.

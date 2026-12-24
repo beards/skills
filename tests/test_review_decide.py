@@ -124,6 +124,15 @@ class Decide(unittest.TestCase):
         report = self.decide()
         self.assertEqual((report["result"], report["unknown"]), ("Needs verification", ["F03"]))
 
+    def test_dropped_entries_do_not_count(self):
+        """An entry a review rule covers is moved to dropped/; its verdict file may stay behind."""
+        self.entry()
+        self.verdict(rule='"do not report this" (AGENTS.md)')
+        (self.root / "dropped").mkdir()
+        (self.root / "entries/F01.md").rename(self.root / "dropped/F01.md")
+        report = self.decide()
+        self.assertEqual((report["result"], report["entries"], report["gaps"]), ("Ready to merge", [], {}))
+
     def test_bad_ids(self):
         self.entry()
         for invalid in (["F01", "F01"], "F01", ["F99"]):

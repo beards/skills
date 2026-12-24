@@ -51,6 +51,11 @@ What to record:
 - **Changed symbols**: per file, the functions, types, config keys or endpoints added, changed or removed.
 - **Call sites**: for each changed or removed symbol, every place it is used across the repo, found by search: `file:line` plus the calling line quoted. Start with git grep at old and new versions across members. Follow interfaces, aliases, dynamic registration, generated bindings and config to implementations. Zero hits alone cannot rule out callers. Record search scope, proven absence or unresolved reachability.
 - **Conventions**: paths of files that document how code is written here (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `CODING_STANDARDS.md`, linters' configs).
+- **Review rules**: what the repo says a review must not report, quoted word for word in `fact-pack.md` itself, each with its file and the folder it covers. They are in a `## Code Review Rules` section of an `AGENTS.md` or `CLAUDE.md`, or of a file one of those imports or links to. Look in two places:
+  - in the repo, at the root and in every folder above a changed file. Read these at the merge-base (`git show <merge-base>:<path>`), never at the head: the change is under review, so it cannot silence its own review. Such a file covers its own folder and below.
+  - on disk, in every folder above the clone, such as a workspace of several repos. For a clone this review made, use the folders above the one the review started in. Such a file covers the whole repo.
+
+  Write `none` when there are none.
 - **Tests**: how the project runs its tests, and which tests touch the changed files.
 - **Operational context**: for each changed job, pipeline or script that runs on its own: what triggers it, and who; which parameters come from upstream, and where they are set; which output names or paths are built from values that repeat on a rerun; every external exit (storage, NAS, mail, chat, console log) with its retention or tag; which step cleans up resources created mid-run. Write `none` when the change has no such thing, and `not found` for an item the repo does not show.
 - **Base drift**: commits on the base since the merge-base (`git log <merge-base>..<base>`) that touch the same files or symbols, with a one-line summary each. Write `none` when there are none.

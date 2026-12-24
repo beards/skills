@@ -13,7 +13,7 @@ A **Review set** is several PRs reviewed together, usually one change split acro
 ## goal.md and the fact pack
 
 - `goal.md` keeps its template. `## Goal` holds the shared Goal; add `## Per PR` with one line per member saying its part in it, Background PRs marked as such. `source:` is `inferred` when any part had to be inferred.
-- `fact-pack.md` gets one `## <member id>` section per member, each pointing to its shards. Search call sites across every member's worktree, so a symbol one PR adds is traced into the PRs that use it. A Background PR's section needs only Refs, Diff and Changed symbols.
+- `fact-pack.md` gets one `## <member id>` section per member, each pointing to its shards. Search call sites across every member's worktree, so a symbol one PR adds is traced into the PRs that use it. A Background PR's section needs only Refs, Diff and Changed symbols. Each member has its own Review rules, and they apply only to entries whose `cause` is in that member.
 
 ## For every subagent
 

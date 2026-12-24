@@ -62,6 +62,10 @@ _Avoid_: Coverage matrix, checklist
 The judgement-free record of a change under review (its Goal, diff, changed files and relevant call sites) that every Lens starts from.
 _Avoid_: Context summary, brief
 
+**Review rule**:
+A repo's own statement of what a review must not report, kept under `## Code Review Rules` in its agent instructions and read from the version the change started from.
+_Avoid_: Suppression, ignore list
+
 **Lens**:
 One angle a change is reviewed from, such as regression or over-design.
 _Avoid_: Axis, dimension, angle

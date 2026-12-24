@@ -1,32 +1,11 @@
 """Optional deterministic operations for ds-code-review."""
 
 import argparse
-import hashlib
 import json
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-
-
-def branch(repo, ref, owner_repo=None):
-    """Keep the repository and ref distinct even with slashes in either."""
-
-    def git(*args):
-        return subprocess.check_output(["git", "-C", repo, *args], text=True).rstrip(
-            "\n"
-        )
-
-    full = git("rev-parse", "--symbolic-full-name", "--verify", "--end-of-options", ref)
-    if not full.startswith(("refs/heads/", "refs/remotes/")):
-        raise ValueError("expected a branch ref")
-    common = git("rev-parse", "--path-format=absolute", "--git-common-dir")
-    return (owner_repo or str(Path(common).resolve())) + ":" + full
-
-
-def key(snapshot):
-    identities = json.dumps(sorted(snapshot["members"]), separators=(",", ":"))
-    return hashlib.sha256(identities.encode()).hexdigest()
 
 
 def compare(old, new):
@@ -41,7 +20,7 @@ def compare(old, new):
     for field in ("skill", "goal"):
         if old[field] != new[field]:
             return {"full": field}
-    if key(old) != key(new):
+    if set(old["members"]) != set(new["members"]):
         return {"full": "membership"}
     actions = {}
     for name, current in new["members"].items():
@@ -342,14 +321,12 @@ def main():
     parser.add_argument(
         "action",
         choices=[
-            "branch",
             "collect",
             "github",
             "compare",
             "coverage",
             "decide",
             "reconcile",
-            "key",
             "depth",
         ],
     )

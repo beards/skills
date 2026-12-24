@@ -52,7 +52,7 @@ class Review(unittest.TestCase):
     def test_group(self):
         other = copy.deepcopy(OLD)
         other["members"]["b/app#2"] = other["members"].pop("a/app#2")
-        self.assertNotEqual(review.key(OLD), review.key(other))
+        self.assertEqual(review.compare(OLD, other), {"full": "membership"})
 
     def test_decision(self):
         blocker = {
@@ -143,13 +143,6 @@ class Review(unittest.TestCase):
             git("init", "-q", "-b", "main")
             git("commit", "-qm", "start", "--allow-empty")
             git("checkout", "-qb", "topic")
-            self.assertEqual(
-                review.branch(tmp, "topic"),
-                str(root.resolve() / ".git") + ":refs/heads/topic",
-            )
-            self.assertEqual(
-                review.branch(tmp, "topic", "a/lib"), "a/lib:refs/heads/topic"
-            )
             old = copy.deepcopy(OLD)
             for step in ("main", "verify", "report"):
                 (root / "feature").write_text(step + "\n")

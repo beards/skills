@@ -4,11 +4,11 @@ A **Review set** is several PRs reviewed together, usually one change split acro
 
 ## Setting up (orchestrator)
 
-1. **Members.** Each argument is a PR URL or `owner/repo#n`; a bare number means the repo of the current directory. Use owner/repo#n as identity and its digest as filesystem id. Key the set by all identities.
+1. **Members.** Each argument is a PR URL or `owner/repo#n`; a bare number means the repo of the current directory. Give each member the id `<repo>-pr-<n>` (`<owner>-<repo>-pr-<n>` when two members would share one). The target id is `group-` followed by the reviewed members' ids, sorted and joined by `+`, so the same set finds the same state directory whatever order it was named in; Background PRs are left out of it.
 2. **Clones.** For each repo, use a clone in the current directory or a sibling directory whose `origin` remote matches. When there is none, run `gh repo clone <owner/repo> $STATE/clones/<owner>/<repo>` without asking.
 3. **Background PRs.** A member that is merged or closed is a Background PR. Other members get the normal preflight; drop a member with an empty diff and tell the user.
 4. **Worktrees.** Every member, Background PRs included, gets `git -C <clone> worktree add --detach $STATE/head/<member id> <its head sha>`.
-5. **`state.md`** lists one line per member, in place of the single target lines: `<member id> | <url> | review or background | base ref and SHA | merge-base | head`.
+5. **`state.md`** keeps its first line (with `url: -`) and lists one line per member, in place of the single target lines: `<member id> | <url> | review or background | base ref and SHA | merge-base | head`. On resume, check each member's URL as for a single PR.
 
 ## goal.md and the fact pack
 

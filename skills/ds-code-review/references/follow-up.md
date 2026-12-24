@@ -1,7 +1,5 @@
 # Snapshot and follow-up review
 
-Use SHA-256 of the sorted full member identities (compact JSON array, ASCII escapes) as target id. Include owner/repo#number or owner/repo:refs/heads/name for branches. Use the branch helper or join the exact output of git rev-parse --symbolic-full-name with the repository identity using a colon. For local-only repos use the canonical absolute git common dir as repository identity. Cross-check against Git before reuse. Keep a manifest to find related legacy states. Never infer identity from the first PR or a flattened branch name.
-
 Pin snapshot.json for each round. Record schema 2, skill content digest, members keyed by identity with role, head SHA, base ref, base SHA (sha), merge-base (merge), sources with revisions or content digests, goal digest and separate comments digest including replies and resolution. Hash canonical JSON of Goal and stable acceptance IDs with text, normalizing line endings and trailing whitespace while preserving meaningful formatting. For branches use explicit no-comment and commit sources. Keep comment content away from finders.
 
 Before resume, cache reuse, step transitions and final decision refetch all inputs and compare. Check again before posting and renew approval for changed text. Failed refresh leaves affected scope pending. If inputs keep moving, stop with reviewed SHAs, outstanding ranges and Needs verification (retain Not ready for confirmed current blockers). Never certify an unseen revision.

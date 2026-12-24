@@ -36,7 +36,7 @@ Report problems outside your Lenses too when you see them; the merge step folds 
 - **Refuted**: one line under a final `## Checked` heading: the location, the concern, the hostile input or state you tried, and the result. A refutation shows that under that input every externally visible outcome is correct: status, messages, notifications, artifacts. Showing that the normal path works, or that one outcome is right, does not refute. A line dismisses only the concern it names; list each other concern in the same area on its own, as a Finding, Suspicion or Checked line.
 - **Still undecided**: one line under a final `## Suspicions` heading: the location, the concern and what you tried. Escalate concrete high-impact risks for verification.
 
-Grade by trigger conditions and consequences. A reachable contract break, material regression or unmet requirement is must-fix. Bounded defects or concrete maintainability costs are should-fix. Minor polish is nit. Record likelihood and impact separately from evidence strength.
+Severity: **must-fix** produces wrong behaviour, misses the Goal or breaks existing behaviour; **should-fix** is a design, convention or maintainability problem with a concrete reason; **nit** is minor. An input or state that can really occur and ends in a wrong result (a wrong status or message, a lost or wrong record, a wrong stored value) is never a nit, however rare: a rare trigger or a small consequence lowers it to should-fix and no further. Record likelihood and impact separately from evidence strength.
 
 Write everything to the findings file your brief names (`$STATE/findings/<finder>.md`) and return one line: the path and the number of Findings, Checked lines and Suspicions.
 

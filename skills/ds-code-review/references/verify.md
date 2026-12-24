@@ -43,7 +43,7 @@ Record the **evidence level** your decisive evidence reached, the highest that a
 
 A verdict with none of these is UNVERIFIABLE. When a higher level was within reach and you stopped short, say why under Method.
 
-Then classify a CONFIRMED problem: **pre-existing** if the change neither introduced it, exposed it further, nor made it easier to trigger; otherwise it belongs to this change. Falling short of the Goal always belongs to this change. Re-assess severity (must-fix, should-fix, nit) from what you found.
+Then classify a CONFIRMED problem: **pre-existing** if the change neither introduced it, exposed it further, nor made it easier to trigger; otherwise it belongs to this change. Falling short of the Goal always belongs to this change. Re-assess severity from what you found, by the severity rule in `references/lenses.md`: a confirmed wrong result is at least should-fix.
 
 ## Write
 

@@ -1,14 +1,14 @@
 # Verifying Findings
 
-Receive only IDs, relevant acceptance clauses, scenarios with locations, pinned versions and index paths. Try to refute each scenario directly from source. Form your own judgment before comparing any author objection. Reuse test logs only with identical SHA set, environment, command and inputs and sufficient assertions. Otherwise rerun. Save commands, scripts and evidence outside disposable worktrees before cleanup.
+Receive only IDs, relevant acceptance clauses, scenarios with locations, pinned versions and index paths. Try to refute each scenario directly from source. Form your own judgment before comparing any author objection. Reuse test logs only with identical SHA set, environment, command and inputs and sufficient assertions. Otherwise rerun. Keep every script, log and output you rely on in `$STATE/evidence/<id>/`: worktrees are deleted at the end, evidence is not.
 
 **The code is the only fact.** Comments, docstrings, the PR description, error and log messages and test names are claims: check each against the code, and never count one as evidence for a verdict.
 
 ## Gather evidence
 
-Pick the strongest evidence the Finding allows:
+Pick the strongest evidence the Finding allows, and save it under `$STATE/evidence/<id>/`:
 
-1. **Reproduce.** Write a failing test or a small script that shows the scenario. Work in your own worktree: `git worktree add --detach $STATE/worktrees/<id> <head sha>`. A verifier handling several entries makes one worktree named after the first entry's id. To compare with the old behaviour, add `$STATE/worktrees/<id>-base` at the merge-base. Keep scripts inside these worktrees and remove them with `git worktree remove --force` when done.
+1. **Reproduce.** Write a failing test or a small script that shows the scenario. Work in your own worktree: `git worktree add --detach $STATE/worktrees/<id> <head sha>`. A verifier handling several entries makes one worktree named after the first entry's id. To compare with the old behaviour, add `$STATE/worktrees/<id>-base` at the merge-base. Add a line `<clone> | <path>` to `$STATE/worktrees.md` for each worktree before you use it; the main reviewer removes them at the end. A test that must sit in the source tree to run goes in the worktree, with a copy in `$STATE/evidence/<id>/`.
 2. **Run** the existing tests, a local build, or the program itself. A missing runner can be installed inside your worktree (a virtualenv, `npx`, `uvx`); when that is not possible, say so under Method.
 3. **Trace** the code path line by line, quoting each `file:line` that carries the scenario.
 4. **Point at the thing itself**: the existing utility for a reinvented wheel, the documented rule for a convention breach, the base commit for drift.

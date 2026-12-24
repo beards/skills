@@ -28,9 +28,11 @@ Default to auto. Accept at most one of `--quick`, `--standard`, `--deep`, and ru
 
 | Depth | Auto selection | Assignment |
 |---|---|---|
-| Deep | Public contract, migration, concurrency, release flow, cross-repo or unclear impact | Assign modules and a cross-module contract owner. Use independent sweep and independent verification for every non-nit Finding. |
-| Quick | Otherwise local with bounded impact | Main reviewer prepares facts, reviews, performs a second sweep and verifies. Under auto, escalate material concerns to at least Standard. |
-| Standard | Other feature work | Independent sweep and independent attempts to refute high-impact or disputed entries. Main verifies the rest individually. |
+| Deep | The change itself alters a contract that another repo or a deployed client relies on, stored data or its migration, locking or concurrent behaviour, or the order of a release. Or you still cannot say what it affects after reading its call sites. | Assign modules and a cross-module contract owner. Use independent sweep and independent verification for every non-nit Finding. |
+| Quick | You can name everything it affects, and it adds no API or feature and leaves data access, error handling and locking as they were. | Main reviewer prepares facts, reviews, performs a second sweep and verifies. Under auto, escalate material concerns to at least Standard. |
+| Standard | Anything else, and any doubt between Quick and Standard. | Independent sweep and independent attempts to refute high-impact or disputed entries. Main verifies the rest individually. |
+
+Judge what the change does, not which files it touches or how many lines it has. A dependency or toolchain bump, an addition that leaves existing callers as they were, or an edit beside a lock or in a release script that keeps its behaviour is not Deep for that reason alone.
 
 Where the effective depth assigns independent work, use fresh agents when permitted, with stronger reasoning for disputes. Only parallelize disjoint work when appropriate. If unavailable, perform each pass sequentially and label self-checks. Keep every lens, applicable drift and the sweep in all modes. If resources run out, checkpoint outstanding IDs and steps, report gaps and resume later. Never truncate necessary checks to meet a token budget.
 

@@ -1,8 +1,8 @@
 ---
 name: ds-code-review
-description: Use when reviewing a pull request or a branch before merge - checking whether it achieves its goal, fixes the root cause, breaks existing behaviour, fails on edge inputs or timing, is over-designed, reinvents existing code, breaks conventions, or collides with newer commits on the target branch - and every serious problem must be verified rather than guessed. Triggers include "review PR 123", "review this branch", "code review".
+description: Use when reviewing a pull request or a branch before merge - checking whether it achieves its goal, fixes the root cause, breaks existing behaviour, fails on edge inputs or timing, is over-designed, reinvents existing code, breaks conventions, or collides with newer commits on the target branch - and every serious problem must be verified rather than guessed. Triggers include "review PR 123", "review this branch", "code review", "quick review", "deep review".
 license: MIT
-compatibility: Requires git. GitHub pull requests also need the gh CLI.
+compatibility: Requires git. GitHub pull requests also need the gh CLI. The optional helper scripts need Python 3.
 ---
 
 # ds-code-review
@@ -47,7 +47,7 @@ Follow [references/entries.md](references/entries.md) to merge roots, handle pri
 
 ## Step 3: Verify
 
-Group the entries that are not skipped by the file in `cause`, and give one verifier the whole list. Split it only past about fifteen entries, keeping one file's entries together: each extra verifier rereads the goal and the fact pack. Dispatch parallel groups in one message. For independent checks, give the verifier neutral hypotheses without the author's recommendation, model or verdict. Require the same trigger at the merge-base or direct failure of an acceptance clause. Before counting, distinguish functional defects, deployment prerequisites, intentional behaviour and unresolved assumptions. Preserve concrete risks in the report even when they do not qualify as defects. Follow [references/verify.md](references/verify.md) for each. Before reporting, check that every entry has its verdict file, and keep what stays unresolved.
+Verify every entry that is not skipped. Give the entries that need an independent check to one verifier. Split them only past about fifteen entries, keeping one file's entries together: each extra verifier rereads the goal and the fact pack. Dispatch parallel groups in one message. For independent checks, give the verifier neutral hypotheses without the author's recommendation, model or verdict. Require the same trigger at the merge-base or direct failure of an acceptance clause. Before counting, distinguish functional defects, deployment prerequisites, intentional behaviour and unresolved assumptions. Preserve concrete risks in the report even when they do not qualify as defects. Follow [references/verify.md](references/verify.md) for each. Before reporting, check that every entry has its verdict file, and keep what stays unresolved.
 
 ## Step 4: Report
 

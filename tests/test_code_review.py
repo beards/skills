@@ -44,7 +44,27 @@ class Review(unittest.TestCase):
         self.assertEqual(gaps("lib.default"), {"app": ["refresh"]})
         row["lenses"]["edge"]["evidence"] = ""
         self.assertEqual(gaps(), {"app": ["edge"]})
-        self.assertTrue(review.coverage({}, {})["gaps"])
+
+    def test_which_gaps_block(self):
+        self.assertEqual(review.coverage({}, {})["blocking"], ["inventory"])
+        expected = {"B1": {"version": "v", "callers": ["C"], "deps": [], "requirements": ["A"],
+                           "tests": ["T"], "boundaries": ["R"]}}
+        done = {"version": "v", "callers": {"C": "trace"}, "requirements": {"A": "trace"},
+                "tests": {"T": "trace"}, "boundaries": {"R": "trace"},
+                "lenses": {k: {"status": "checked", "evidence": "trace"} for k in review.LENSES}}
+        self.assertEqual(review.coverage(expected, {"B1": done})["blocking"], [])
+        for part, blocks in [("callers", True), ("requirements", True), ("tests", False), ("boundaries", False)]:
+            with self.subTest(part):
+                report = review.coverage(expected, {"B1": dict(done, **{part: {}})})
+                self.assertTrue(report["gaps"])
+                self.assertEqual(report["blocking"], ["B1"] if blocks else [])
+        for lens in review.LENSES:
+            with self.subTest(lens):
+                lenses = {k: v for k, v in done["lenses"].items() if k != lens}
+                report = review.coverage(expected, {"B1": dict(done, lenses=lenses)})
+                self.assertEqual(report["gaps"], {"B1": [lens]})
+                self.assertEqual(report["blocking"], ["B1"] if lens in ("goal", "regression") else [])
+        self.assertEqual(review.coverage(expected, {"B1": dict(done, version="old")})["blocking"], ["B1"])
 
     def test_moving_refs(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -29,7 +29,7 @@
 
 ## Step 1: Goal and fact pack
 
-Prepare goal.md, fact-pack.md and the expected coverage inventory following `references/fact-pack.md`.
+Prepare goal.md and fact-pack.md following `references/fact-pack.md`.
 
 After extracting the Goal, set the `confirmed:` line of `goal.md` by its `source:`:
 

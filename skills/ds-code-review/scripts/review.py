@@ -119,6 +119,8 @@ def decide(state, ids=None, blocking=()):
 
 
 LENSES = ("goal", "regression", "edge", "design", "drift", "sweep")
+# A gap that starts with one of these holds the merge verdict open.
+BLOCKING = {"inventory", "refresh", "caller", "requirements", "goal", "regression"}
 
 
 def coverage(expected, results, changed=(), evidence_dir=None):
@@ -167,10 +169,15 @@ def coverage(expected, results, changed=(), evidence_dir=None):
             missing.append(lens)
         if missing:
             gaps[name] = missing
+    complete = len(expected) - len(gaps)
+    if not expected:
+        gaps = {"inventory": ["inventory"]}
     return {
         "total": len(expected),
-        "complete": len(expected) - len(gaps),
-        "gaps": gaps if expected else {"inventory": ["missing"]},
+        "complete": complete,
+        "gaps": gaps,
+        "blocking": sorted(name for name, missing in gaps.items()
+                           if any(gap.split(":")[0] in BLOCKING for gap in missing)),
     }
 
 

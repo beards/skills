@@ -5,11 +5,11 @@ Write `$STATE/report.md` in the language the user converses in (their agent inst
 1. **Header**: target and URL, reviewed head and base SHAs, and the Goal in one or two sentences. When `goal.md` says `confirmed: no`, say so on the first line. When steps ran at different heads (see `state.md`), say which. Give the requested depth, the effective depth and the reason. When an explicit depth is shallower than auto would have picked, add one line that suggests a deeper rerun and names the risk. List open related PRs that were detected but not reviewed with it.
 2. **Verdict**: the first rule that applies, once per id, counting `prior` and carried-over items but not pre-existing ones. In a Review set, give one per member and one for the whole set.
    - **Not ready**: a CONFIRMED must-fix.
-   - **Needs verification**: an UNVERIFIABLE must-fix, or an UNVERIFIABLE item with no severity.
+   - **Needs verification**: an UNVERIFIABLE must-fix, an UNVERIFIABLE item with no severity, or a blocking coverage gap (`references/deep.md`).
    - **Ready after should-fix items**: a CONFIRMED should-fix.
    - **Ready to merge**: otherwise.
 
-   Under it list the blockers, then every UNVERIFIABLE item with what is at stake and what would settle it. An UNVERIFIABLE should-fix or nit does not change the verdict, so the reader must see it here.
+   Under it list the blockers, then every UNVERIFIABLE item with what is at stake and what would settle it. An UNVERIFIABLE should-fix or nit does not change the verdict, so the reader must see it here. Name any Lens, call site or Acceptance item that was not checked, and what would close it.
 3. **must-fix**, then **should-fix**: CONFIRMED, not pre-existing, one block each:
 
    ```markdown
@@ -27,7 +27,7 @@ Write `$STATE/report.md` in the language the user converses in (their agent inst
    For a GitHub PR, link locations as permalinks with the full head SHA.
 4. **nit**: inside `<details><summary>nit, not verified (<n>)</summary>…</details>`, in the order of `nits.md`, one line each with its location and entry id, under a first line saying they were not verified and may be wrong. CONFIRMED items the verifier rated nit follow, marked `verified`.
    **Suspicions** follow in the same form: `<details><summary>suspicion, not verified (<n>)</summary>…</details>`, one line each with its location, entry id, the concern and what the finder tried.
-   **Checked** links to checked.md, coverage records, index, usage and verdicts for full evidence.
+   **Checked** links to checked.md, index, usage, verdicts and, for a deep review, the coverage files.
 5. **Unverifiable**: one line each, with what would settle it.
 6. **Already raised**: the `prior` matches, one line each with the comment's link. Link to the verdict or skipped status by ID.
 7. **Pre-existing problems**: one line each.

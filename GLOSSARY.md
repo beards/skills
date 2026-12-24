@@ -50,9 +50,21 @@ A merged or closed PR included in a Review set for context only; no problem is r
 A review of a change after an earlier finished review, covering only what changed since and whether the problems it reported still hold.
 _Avoid_: Re-review, second pass, incremental review
 
+**Depth**:
+How much independent checking a review gets: quick (one agent finds and verifies), standard (an independent sweep, and independent verification of what matters most) or deep (independent verification throughout, plus a Coverage inventory).
+_Avoid_: Mode, level, effort
+
+**Coverage inventory**:
+In a deep review, the list of changed behaviours, fixed before finding, with a record of who checked each one's callers, requirements and Lenses.
+_Avoid_: Coverage matrix, checklist
+
 **Fact pack**:
 The judgement-free record of a change under review (its Goal, diff, changed files and relevant call sites) that every Lens starts from.
 _Avoid_: Context summary, brief
+
+**Review rule**:
+A repo's own statement of what a review must not report, kept under `## Code Review Rules` in its agent instructions and read from the version the change started from.
+_Avoid_: Suppression, ignore list
 
 **Lens**:
 One angle a change is reviewed from, such as regression or over-design.

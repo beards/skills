@@ -193,7 +193,7 @@ def collect(repo, head, base, directory):
 
     def git(*args, output=None):
         proc = subprocess.run(
-            ["git", "-C", repo, *args], check=True, stdout=output or subprocess.PIPE
+            ["git", "-c", "color.diff=false", "-C", repo, *args], check=True, stdout=output or subprocess.PIPE
         )
         if output is None:
             return proc.stdout.decode().strip()

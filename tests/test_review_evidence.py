@@ -61,6 +61,14 @@ class EvidenceTests(unittest.TestCase):
         self.assertIsNone(token)
         self.assertEqual(list(out.values()), src)
 
+    def test_forged_cursor(self):
+        self.path.write_text("x"*200)
+        _, cursor = navigate.page(self.path, limit=64)
+        stamp = cursor.split(":")[0]
+        for position in ("0:0", "1:-5", "1:999", "9:0"):
+            with self.subTest(position), self.assertRaises(ValueError):
+                navigate.page(self.path, cursor=f"{stamp}:{position}")
+
     def test_changed_file_and_range(self):
         self.path.write_text("x"*200)
         _, cursor = navigate.page(self.path, limit=64)

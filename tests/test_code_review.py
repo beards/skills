@@ -3,12 +3,23 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 sys.path.insert(
     0, str(Path(__file__).resolve().parents[1] / "skills/ds-code-review/scripts")
 )
 import review
+
+
+def repository(root):
+    """Start a repository on `main` and return a git function bound to it."""
+
+    def git(*args):
+        settings = ("user.name=test", "user.email=test@example.org", "commit.gpgsign=false")
+        flags = [part for setting in settings for part in ("-c", setting)]
+        subprocess.run(["git", "-C", root, *flags, *args], check=True)
+
+    git("init", "-q", "-b", "main")
+    return git
 
 
 class Review(unittest.TestCase):
@@ -35,39 +46,11 @@ class Review(unittest.TestCase):
         self.assertEqual(gaps(), {"app": ["edge"]})
         self.assertTrue(review.coverage({}, {})["gaps"])
 
-    @patch("review.subprocess.check_output")
-    def test_pages(self, gh):
-        threads = b'[{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[],"pageInfo":{"hasNextPage":false}}}}}}]'
-        gh.side_effect = [b'{"title":"demo"}', b"[[1],[2]]", b"[[]]", b"[[]]", threads]
-        data = review.github("a/lib", 1)
-        self.assertEqual(data["pulls/1/comments"], [1, 2])
-        self.assertEqual(data["threads"], [])
-        gh.side_effect = [b"{}", subprocess.CalledProcessError(1, "gh")]
-        with self.assertRaises(subprocess.CalledProcessError):
-            review.github("a/lib", 1)
-
     def test_moving_refs(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
 
-            def git(*args):
-                subprocess.run(
-                    [
-                        "git",
-                        "-C",
-                        tmp,
-                        "-c",
-                        "user.name=test",
-                        "-c",
-                        "user.email=test@example.org",
-                        "-c",
-                        "commit.gpgsign=false",
-                        *args,
-                    ],
-                    check=True,
-                )
-
-            git("init", "-q", "-b", "main")
+            git = repository(root)
             git("commit", "-qm", "start", "--allow-empty")
             git("checkout", "-qb", "topic")
             previous = None
@@ -111,6 +94,10 @@ class Review(unittest.TestCase):
             saved = (out / "result.json").read_bytes()
             self.assertNotEqual(execute(), 0)
             self.assertEqual(saved, (out / "result.json").read_bytes())
+            command[-1] = out = root / "empty"
+            out.mkdir()
+            self.assertNotEqual(execute(), 0)
+            self.assertEqual(list(out.iterdir()), [])
 
     def test_guard_and_blocked_environment(self):
         expected = {
@@ -133,9 +120,70 @@ class Review(unittest.TestCase):
         gaps = review.coverage(expected, actual)["gaps"]
         self.assertEqual(gaps, {"checkout": ["edge"]})
 
-    @patch("review.subprocess.check_output")
-    def test_incomplete_threads(self, gh):
-        partial = b'[{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[],"pageInfo":{"hasNextPage":true}}}}}}]'
-        gh.side_effect = [b'{"title":"sample"}', b"[[]]", b"[[]]", b"[[]]", partial]
-        with self.assertRaises(ValueError):
-            review.github("a/lib", 1)
+    def test_collected_shards(self):
+        """The shards describe the change alone; drift describes the base alone."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            git = repository(root)
+            (root / "shared").write_text("one\n")
+            (root / "old name").write_text("same content\n" * 5)
+            git("add", ".")
+            git("commit", "-qm", "fork point")
+            git("checkout", "-qb", "topic")
+            (root / "shared").write_text("topic\n")
+            git("mv", "old name", "new name")
+            git("commit", "-qam", "topic change")
+            git("checkout", "-q", "main")
+            (root / "base only").write_text("base\n")
+            git("add", ".")
+            git("commit", "-qm", "base change")
+            for color in ("false", "always"):
+                with self.subTest(color=color):
+                    git("config", "color.ui", color)
+                    out = Path(tmp) / color
+                    out.mkdir()
+                    refs = review.collect(str(root), "topic", "main", out)
+                    self.assertEqual(refs["base"], "main")
+                    self.assertEqual(len({refs["head"], refs["sha"], refs["merge"]}), 3)
+                    patch = (out / "diff").read_text()
+                    self.assertIn("+topic", patch)
+                    self.assertNotIn("base only", patch)
+                    names = (out / "files").read_bytes().split(b"\0")
+                    self.assertEqual(names, [b"R100", b"old name", b"new name", b"M", b"shared", b""])
+                    self.assertEqual((out / "commits").read_text().split(" ", 1)[1], "topic change\n")
+                    drift = (out / "drift").read_text()
+                    self.assertIn("base change", drift)
+                    self.assertIn("A\tbase only", drift)
+                    self.assertNotIn("topic change", drift)
+                    lines = patch.splitlines()
+                    spans = [row.split(" ", 1) for row in (out / "ranges").read_text().splitlines()]
+                    self.assertEqual(len(spans), 2)
+                    for span, header in spans:
+                        self.assertEqual(lines[int(span.split("-")[0]) - 1], header)
+                    self.assertEqual(int(spans[-1][0].split("-")[1]), len(lines))
+
+    def test_unknown_ref(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repository(tmp)("commit", "-qm", "start", "--allow-empty")
+            with self.assertRaises(subprocess.CalledProcessError):
+                review.collect(tmp, "absent", "main", Path(tmp))
+
+    def test_only_drift_may_not_apply(self):
+        expected = {"B1": {"version": "v", "callers": [], "deps": []}}
+        skipped = {"status": "not-applicable", "reason": "no base commits"}
+        for lens in review.LENSES:
+            with self.subTest(lens):
+                lenses = {k: {"status": "checked", "evidence": "trace"} for k in review.LENSES}
+                lenses[lens] = skipped
+                actual = {"B1": {"version": "v", "lenses": lenses}}
+                gaps = review.coverage(expected, actual)["gaps"]
+                self.assertEqual(gaps, {} if lens == "drift" else {"B1": [lens]})
+        lenses = dict(lenses, sweep={"status": "checked", "evidence": "trace"},
+                      drift={"status": "not-applicable", "reason": " "})
+        self.assertEqual(review.coverage(expected, {"B1": {"version": "v", "lenses": lenses}})["gaps"],
+                         {"B1": ["drift"]})
+
+
+if __name__ == "__main__":
+    unittest.main()

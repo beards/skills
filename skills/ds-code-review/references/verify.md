@@ -26,12 +26,12 @@ To reach a real environment (a running service, a database, a device), use an in
 
 For a changed default, inspect both its stated purpose and an observable unintended failure. An explicit choice alone neither proves safety nor establishes a bug. A hypothetical deployment, unsupported input, unmeasured timeout or unknown retention obligation needs evidence before promotion. Put conflicting requirements under UNVERIFIABLE with a deciding question. A refuted defect can still merit a concise tradeoff note.
 
-For a build or rollout gate, check the actual target and effective command. Keep verified integration blockers visible in the merge verdict even when no runtime defect exists. Count them separately. Never turn a future release dependency into a current blocker without evidence.
+For a build or rollout gate, check the actual target and effective command. A verified blocker of the current target, such as a build that fails or a dependency not yet released, is a must-fix, so the merge verdict counts it even when no runtime defect exists. The report's Stats count it separately. Never turn a future release dependency into a current blocker without evidence.
 
 ## Decide
 
 - **CONFIRMED**: your evidence shows the scenario happens.
-- **REFUTED**: the code, a test or a guard shows it cannot happen, or it does not matter.
+- **REFUTED**: the code, a test or a guard shows it cannot happen, or that nothing wrong comes of it. A wrong result with a small consequence is CONFIRMED at a lower severity, not REFUTED.
 - **UNVERIFIABLE**: the evidence needed is out of reach. Say exactly what would settle it.
 
 Record the **evidence level** (`level:`) your decisive evidence reached, the highest that applies:

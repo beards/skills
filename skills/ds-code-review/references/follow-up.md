@@ -4,7 +4,7 @@ A **Follow-up review** reviews a change again after a finished review. It covers
 
 ## Set up
 
-1. **Rounds.** Move everything in `$STATE` except `rounds/` into `$STATE/rounds/<n>/`, where `<n>` is one more than the highest round already there. Call that directory `$PREV`. When posted comments are missing from `$PREV/posted.md`, rebuild it from the PR's comments by the reviewing account, matching each to an entry by location and title.
+1. **Rounds.** Remove any worktree still listed in `$STATE/worktrees.md`, then move everything in `$STATE` except `rounds/` and `clones/` into `$STATE/rounds/<n>/`, where `<n>` is one more than the highest round already there. Call that directory `$PREV`. When posted comments are missing from `$PREV/posted.md`, rebuild it from the PR's comments by the reviewing account, matching each to an entry by location and title.
 2. **Goal.** Fetch the PR description and every ticket `goal.md` cites again. Copy `$PREV/goal.md` and compare what the change must achieve, by reading, not by hash: a description that only reports progress, fixes, tests or wording leaves the Goal as it was.
 3. **Delta**, from the merge-base and head in `$PREV/state.md`, per member in a Review set:
    - Merge-base unchanged: `git diff <old head> <new head>`.
@@ -29,7 +29,7 @@ Run both passes on the delta and what depends on it. Look hardest at whether a f
 | CONFIRMED must-fix or should-fix, `prior` matches included | verify again |
 | UNVERIFIABLE | verify again when the delta touches it or the missing evidence is now available; otherwise carry over |
 | REFUTED or pre-existing | carry over unless reopened |
-| nit or suspicion, not verified | carry over; note whether the delta touches its `cause` |
+| nit (verified or not) or skipped suspicion | carry over; note whether the delta touches its `cause` |
 
 A member with no delta carries every item over, except one whose thread gained a reply: verify that one again. A resolved thread or a reply that says "fixed" is a claim to check, never evidence.
 

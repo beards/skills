@@ -9,8 +9,8 @@
 5. **Resolve refs.** When the repo has a remote, fetch the head (`git fetch origin pull/<n>/head` for a GitHub PR) and the base; a local branch with no remote uses the local refs. Record the head SHA and the merge-base.
 6. **Preflight.** Empty diff (`git diff <merge-base> <head>`): stop and tell the user. PR merged or closed: tell the user and ask whether to review anyway. Draft PRs are reviewed normally.
 7. **Resume**, when `$STATE/state.md` already exists:
+   - **`--full`**, or every step ticked and, on the same head, a depth flag other than the recorded depth: start a full review in a new round (`references/follow-up.md`, Set up, item 1).
    - **A step not ticked**: continue from it at the recorded depth, or at the depth a flag now names. When the head moved since, follow **When the head moves** below.
-   - **Every step ticked**, and `--full` or a depth flag other than the recorded depth on the same head: start a full review in a new round (`references/follow-up.md`, Set up, item 1).
    - **Every step ticked**, and the head moved, a ticket or the description changed what the change must achieve, or someone replied in a reported thread: a **Follow-up review**. Follow `references/follow-up.md`.
    - **Every step ticked** otherwise: tell the user the report is current and give its path. When the base gained commits that touch the same files, add a `drift` check of those commits first.
 8. **Create** `$STATE/head/` as a detached worktree at the head SHA (`git worktree add --detach $STATE/head <sha>`), record it in `$STATE/worktrees.md`, and write `$STATE/state.md`:

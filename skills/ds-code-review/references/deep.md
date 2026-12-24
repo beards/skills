@@ -30,6 +30,6 @@ Leave out what you did not finish.
 
 ## After finding
 
-Merge the finder files into `$STATE/coverage/results.json` and run the helper's `coverage` action with `evidence_dir` set to `$STATE`, or compare the two files by hand. Send each gap back once to the finder that owns it, then compare again. When the head moves, rows at the old version turn into gaps; pass the ids a delta touches as `changed` to reopen the rows that depend on them.
+Merge the finder files into `$STATE/coverage/results.json` and run the helper's `coverage` action with `evidence_dir` set to `$STATE`, or compare the two files by hand. Send each gap back once to the finder that owns it, then compare again. When the head moves, and in a follow-up (which carries `coverage/` over), run `coverage` with the ids the new commits touch as `changed`: it lists those rows and every row that depends on them. Set the new head as `version` on these rows only, and check them again.
 
 A gap that remains goes in the report. It is **blocking** when a row is at an old version, or a caller, a requirement, or the `goal` or `regression` Lens is unchecked: pass the helper's `blocking` list to `decide`, and the verdict is at best Needs verification.

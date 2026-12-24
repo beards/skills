@@ -27,7 +27,7 @@
 
    Tick a step only once its output files exist, and append ` @<short head sha>`.
 
-**When the head moves** during a review: check the PR's head (`gh pr view <n> --json headRefOid`) or the branch ref before steps 2, 3 and 4, and before posting. When it moved, keep the finished work, add the new commits and their diff to `fact-pack.md`, move `$STATE/head` to the new head, review those commits through every Lens and run the remaining steps there. Verify again each verdict the new commits touch. When the head keeps moving, stop at one SHA and name it in the report. Never state a result for a revision nobody read.
+**When the head moves** during a review: check the PR's head (`gh pr view <n> --json headRefOid`) or the branch ref before steps 2, 3 and 4, and before posting. When it moved, keep the finished work, move `$STATE/head` to the new head, bring the fact pack up to it (`references/fact-pack.md`), review those commits through every Lens and run the remaining steps there. Verify again each verdict the new commits touch. When the head keeps moving, stop at one SHA and name it in the report. Never state a result for a revision nobody read.
 
 ## Step 1: Goal and fact pack
 

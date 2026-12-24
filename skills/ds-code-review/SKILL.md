@@ -20,7 +20,7 @@ Review the pinned change against its goal. Maximize real regressions found, then
 
 ## Read once
 
-Small diff: inspect directly. Large change: start with the file ranges in `index/<member>/ranges`. If absent, run `python3 <skill>/scripts/navigate.py FILE --hunks` on the patch. Locate exact symbols and inspect bounded numbered ranges (`--start N --end M`) before expanding. Follow MORE cursors or record the gap. Prefer scoped searches and short excerpts to concatenating metadata, generated files and manuals. Track the related generated contract and actual consumers. Keep raw logs on disk. Link by evidence ID. Expand as far as needed for each reachable branch.
+Small diff: inspect directly. Large change: start with the file ranges in `index/<member>/<short head sha>/ranges`. If absent, run `python3 <skill>/scripts/navigate.py FILE --hunks` on the patch. Locate exact symbols and inspect bounded numbered ranges (`--start N --end M`) before expanding. Follow MORE cursors or record the gap. Prefer scoped searches and short excerpts to concatenating metadata, generated files and manuals. Track the related generated contract and actual consumers. Keep raw logs on disk. Link by evidence ID. Expand as far as needed for each reachable branch.
 
 ## Choose depth
 
@@ -57,7 +57,7 @@ Verify every entry that is not skipped. Give the entries that need an independen
 
 Give every entry a disposition: a verdict file or a skip marker. Require a second look when the release target, dependency version, supported input or promised behaviour decides a disputed finding. Count confirmed current roots separately from candidates, duplicates, prior behaviour, unverified items and checks nobody finished. Never count the same root twice across members. Take the merge verdict from the helper's `decide`, or apply the rules in report.md by hand. Require a concrete scenario, countercheck, evidence and impact before reporting a defect. A structural check alone cannot establish correctness.
 
-Write `$STATE/report.md` following [references/report.md](references/report.md), from `goal.md`, the verdicts, the skipped entries, `nits.md` and `prior-match.md`. Reply to the user in their language with: the one-line merge verdict, counts per severity, the must-fix titles, and an absolute path and clickable link to `report.md`.
+Write `$STATE/report.md` following [references/report.md](references/report.md), from `goal.md`, the verdicts, the skipped entries, `nits.md`, `checked.md` and `prior-match.md`. Reply to the user in their language with: the one-line merge verdict, counts per severity, the must-fix titles, and an absolute path and clickable link to `report.md`.
 
 Post to the PR only when the user asks. Show them the exact text first and post after they approve it. A post leaves out the `prior` matches, which others have already raised. Record each posted comment in `$STATE/posted.md` as `<id> | <comment URL>`.
 

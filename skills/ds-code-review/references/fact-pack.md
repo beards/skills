@@ -37,10 +37,15 @@ kind: feature | bugfix | refactor | other
 
 For an authorized tracker, read each linked issue once per revision and share only its acceptance clauses plus provenance. Offline, preserve unavailable requirements as unknown. If a local call graph already exists, check its version and look up actual changed symbols when this helps discover callers. Verify against pinned base and head. An absent edge is inconclusive. Fall back to scoped Git or ripgrep searches. Do not rebuild graphs or send source externally for discovery.
 
-Write a fresh current fact-pack.md (aim for 1–3k tokens) listing refs, changed behaviours, risk surfaces, unknowns, test entry points and paths to details. Keep it factual. Store the following details under index/<member>/, with a symbol-to-shard map. Refresh affected shards only, referencing immutable unchanged ones by version. Never append historical diffs to the entry point.
+`$STATE/fact-pack.md` is the short entry point every finder and verifier reads (aim for 1–3k tokens): refs, changed behaviours, risk surfaces, unknowns, test entry points and links to the details. The details go in shards under `$STATE/index/<member>/<short head sha>/` (`<member>` is the repo name for a single PR), with a map from symbols to shards. Three rules keep the two in step:
+
+- **`fact-pack.md` describes the current head only.** When the head moves, or a follow-up starts, write it again for the new head.
+- **A shard folder belongs to one head and is never rewritten.** A new head gets its own folder. It holds the shards that changed and `delta`, the new commits with their diff (after a rebase, the `range-diff`). `fact-pack.md` links to `delta` and never quotes it.
+- **Links are relative to `fact-pack.md`** (`index/<member>/<short head sha>/diff`). For a shard the new commits leave as it was, link the older head's folder.
+
+What to record:
 
 - **Patch**: complete git diff --binary and git diff --name-status -z from merge-base to head. Record runner, versions and relevant environment without secret values.
-
 - **Refs**: base, merge-base, head SHAs.
 - **Diff**: the command that reproduces it (`git diff <merge-base> <head>`), `--stat` output, and the commit list.
 - **Changed symbols**: per file, the functions, types, config keys or endpoints added, changed or removed.

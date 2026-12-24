@@ -48,7 +48,7 @@ Group non-skipped scenarios by shared root and dependencies. For independent che
 
 ## Step 4: Report
 
-Reconcile every candidate ID with a disposition. Require a second look when the release target, dependency version, supported input or promised behaviour decides a disputed finding. Count confirmed current roots separately from candidates, duplicates, prior behaviour, unverified items and coverage gaps. Never count the same root twice across members. Use the reconcile helper when available. Without it apply the same checks manually. Require a concrete scenario, countercheck, evidence and impact before reporting a defect. A structural check alone cannot establish correctness.
+Give every entry a disposition: a verdict file or a skip marker. Require a second look when the release target, dependency version, supported input or promised behaviour decides a disputed finding. Count confirmed current roots separately from candidates, duplicates, prior behaviour, unverified items and coverage gaps. Never count the same root twice across members. Take the merge verdict from the helper's `decide`, or apply the rules in report.md by hand. Require a concrete scenario, countercheck, evidence and impact before reporting a defect. A structural check alone cannot establish correctness.
 
 Write `$STATE/report.md` following [references/report.md](references/report.md), from `goal.md`, the verdicts, the skipped entries, `nits.md` and `prior-match.md`. Reply to the user in their language with: the one-line merge verdict, counts per severity, the must-fix titles, and an absolute path and clickable link to `report.md`.
 

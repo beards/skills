@@ -3,7 +3,13 @@
 Write `$STATE/report.md` in the language the user converses in (their agent instructions decide it; code and identifiers stay as they are), in this order. Every item is one root cause, the unit the verifiers judged; its scenarios are listed under it, never as separate items. Every item, in every section, starts with its entry id (`F07`), so the user can refer to it and find its entry and verdict files.
 
 1. **Header**: target and URL, snapshot link, reviewed head and base SHAs, and the Goal in one or two sentences. When `goal.md` says `confirmed: no`, say so on the first line. When steps ran at different heads (see `state.md`), say which. Give the requested depth, the effective depth and the reason. When an explicit depth is shallower than auto would have picked, add one line that suggests a deeper rerun and names the risk. List open related PRs that were detected but not reviewed with it.
-2. **Verdict**: apply the first matching rule per reviewed member and across the union, once per root ID including prior and carried items. Exclude confirmed pre-existing problems and refutations. Confirmed must-fix → **Not ready**. Pending material concern, UNVERIFIABLE non-nit or required coverage gap → **Needs verification**. Confirmed should-fix → **Ready after should-fix items**. Otherwise **Ready to merge**. Always list blockers AND unknowns with reasons, original impact, pending ranges and how to resolve them.
+2. **Verdict**: the first rule that applies, once per id, counting `prior` and carried-over items but not pre-existing ones. In a Review set, give one per member and one for the whole set.
+   - **Not ready**: a CONFIRMED must-fix.
+   - **Needs verification**: an UNVERIFIABLE must-fix, or an UNVERIFIABLE item with no severity.
+   - **Ready after should-fix items**: a CONFIRMED should-fix.
+   - **Ready to merge**: otherwise.
+
+   Under it list the blockers, then every UNVERIFIABLE item with what is at stake and what would settle it. An UNVERIFIABLE should-fix or nit does not change the verdict, so the reader must see it here.
 3. **must-fix**, then **should-fix**: CONFIRMED, not pre-existing, one block each:
 
    ```markdown

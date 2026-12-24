@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -53,89 +54,98 @@ def evidence_exists(base, pointer):
         return False
 
 
-def reconcile(candidates, verdicts, evidence_dir):
-    """Reject incomplete or contradictory records before counting confirmed roots."""
-    base = Path(evidence_dir).resolve(strict=True)
-    if not base.is_dir():
-        raise ValueError("not an evidence directory")
-    if not isinstance(candidates, list) or not all(
-        isinstance(key, str) and key.strip() for key in candidates
-    ):
-        raise ValueError("expected a list of nonblank candidate IDs")
-    if len(candidates) != len(set(candidates)):
-        raise ValueError("duplicate candidate ID")
-    seen = set()
-    gaps = {}
-    entries = []
-    for row in verdicts:
-        key = row["id"]
-        if key not in candidates or key in seen:
-            raise ValueError("unexpected or duplicate verdict: " + key)
-        seen.add(key)
-        status = row["verdict"]
-        item = {"id": key, "verdict": status}
-        if status in ("CONFIRMED", "REFUTED"):
-            required = ["scenario", "counter", "evidence"]
-            if status == "CONFIRMED":
-                required.extend(["impact", "delta"])
-                if row.get("severity") not in ("must-fix", "should-fix", "nit"):
-                    gaps.setdefault(key, []).append("severity")
-                if type(row.get("preexisting")) is not bool:
-                    gaps.setdefault(key, []).append("preexisting")
-                item.update(severity=row.get("severity"), preexisting=row.get("preexisting"))
-            if row.get("level") not in ("reproduced", "ran", "traced", "pointed"):
-                gaps.setdefault(key, []).append("level")
-            for field in required:
-                if not isinstance(row.get(field), str) or not row[field].strip():
-                    gaps.setdefault(key, []).append(field)
-            if "evidence" not in gaps.get(key, []) and not evidence_exists(
-                base, row["evidence"]
-            ):
-                gaps.setdefault(key, []).append("evidence")
-        elif status == "skipped":
-            if row.get("kind") not in ("nit", "suspicion") or row.get("material") is not False:
-                gaps[key] = ["cannot skip material or unclassified item"]
-        elif status != "UNVERIFIABLE":
-            gaps[key] = ["invalid verdict"]
-        if key in gaps:
-            item = {"id": key, "verdict": "UNVERIFIABLE"}
-        entries.append(item)
-    for key in sorted(set(candidates) - seen):
-        gaps[key] = ["missing verdict"]
-        entries.append({"id": key, "verdict": "UNVERIFIABLE"})
-    return {"entries": entries, "gaps": gaps}
+LEVELS = ("reproduced", "ran", "traced", "pointed")
+SEVERITIES = ("must-fix", "should-fix", "nit")
 
 
-def decide(entries, gaps):
-    blockers, unknown = set(), set()
-    should = False
-    for entry in entries:
-        verdict = entry.get("verdict")
-        if verdict in ("REFUTED", "skipped"):
-            continue
-        if verdict != "CONFIRMED":
-            unknown.add(entry["id"])
-        elif entry.get("preexisting", False) is not True:
-            if entry["severity"] == "must-fix":
-                blockers.add(entry["id"])
-            elif entry["severity"] == "should-fix":
-                should = True
-            elif entry["severity"] != "nit":
-                raise ValueError("invalid confirmed severity")
+def parse(path):
+    """Split a state file into its `key: value` header lines and its `## ` sections."""
+    header, sections, current = {}, {}, None
+    for line in path.read_text().splitlines():
+        if line.startswith("## "):
+            current = line[3:].strip()
+            sections[current] = ""
+        elif current is not None:
+            sections[current] += line + "\n"
+        else:
+            name, sep, value = (line[2:] if line.startswith("- ") else line).partition(":")
+            if sep and " " not in name:
+                header[name] = value.strip().strip("`")
+    return header, {name: body.strip() for name, body in sections.items()}
+
+
+def check_verdict(header, sections, base):
+    """Return what a verdict file lacks; an empty list means it can be counted."""
+    status = header.get("verdict")
+    if status == "UNVERIFIABLE":
+        return []
+    if status not in ("CONFIRMED", "REFUTED"):
+        return ["verdict"]
+    lacks = [name for name in ("Finding", "Method", "Evidence") if not sections.get(name)]
+    if header.get("level") not in LEVELS:
+        lacks.append("level")
+    elif header["level"] in ("reproduced", "ran") and not evidence_exists(base, header.get("evidence")):
+        lacks.append("evidence")
+    if status == "CONFIRMED":
+        if header.get("severity") not in SEVERITIES:
+            lacks.append("severity")
+        if header.get("pre-existing") not in ("yes", "no"):
+            lacks.append("pre-existing")
+    return lacks
+
+
+def judge(path, base):
+    """Return the row for one entries/<id>.md and what its verdict file lacks."""
+    entry, _ = parse(path)
+    row = {"id": path.stem, "verdict": "UNVERIFIABLE", "severity": entry.get("severity")}
+    # The skip marker is appended to the entry, so it sits below the sections.
+    if re.search(r"^- verify: *skipped", path.read_text(), re.M):
+        if entry.get("kind") == "suspicion" or row["severity"] == "nit":
+            return dict(row, verdict="skipped"), []
+        return row, ["only a nit or a suspicion may skip verification"]
+    verdict = base / "verdicts" / path.name
+    if not verdict.is_file():
+        return row, ["missing verdict"]
+    header, sections = parse(verdict)
+    lacks = check_verdict(header, sections, base)
+    if lacks:
+        return row, lacks
+    row["verdict"] = header["verdict"]
+    if row["verdict"] == "CONFIRMED":
+        row.update(severity=header["severity"], preexisting=header["pre-existing"] == "yes",
+                   level=header["level"])
+    return row, []
+
+
+def decide(state, ids=None, blocking=()):
+    """Apply report.md's verdict rules to entries/ and verdicts/ under the state directory."""
+    base = Path(state).resolve(strict=True)
+    found = {path.stem: path for path in (base / "entries").glob("*.md")}
+    if ids is None:
+        ids = sorted(found)
+    elif not isinstance(ids, list) or len(set(ids)) != len(ids) or set(ids) - set(found):
+        raise ValueError("ids must be distinct ids of files in entries/")
+    rows, gaps = [], {}
+    for name in ids:
+        row, lacks = judge(found[name], base)
+        rows.append(row)
+        if lacks:
+            gaps[name] = lacks
+    current = [r for r in rows if r["verdict"] == "CONFIRMED" and not r["preexisting"]]
+    unknown = [r for r in rows if r["verdict"] == "UNVERIFIABLE"]
+    blockers = [r["id"] for r in current if r["severity"] == "must-fix"]
+    should = [r["id"] for r in current if r["severity"] == "should-fix"]
     if blockers:
         result = "Not ready"
-    elif gaps or unknown:
+    elif blocking or any(r["severity"] not in ("should-fix", "nit") for r in unknown):
         result = "Needs verification"
     elif should:
         result = "Ready after should-fix items"
     else:
         result = "Ready to merge"
-    return {
-        "result": result,
-        "blockers": sorted(blockers),
-        "unknown": sorted(unknown),
-        "gaps": gaps,
-    }
+    return {"result": result, "blockers": blockers, "should": should,
+            "unknown": [r["id"] for r in unknown], "blocking": sorted(blocking),
+            "gaps": gaps, "entries": rows}
 
 
 LENSES = ("goal", "regression", "edge", "design", "drift", "sweep")
@@ -326,7 +336,6 @@ def main():
             "compare",
             "coverage",
             "decide",
-            "reconcile",
             "depth",
         ],
     )
@@ -353,6 +362,8 @@ def main():
     print(args.action, "complete", out / "result.json")
     if args.action == "coverage":
         print(result["complete"], "of", result["total"], "complete")
+    if args.action == "decide":
+        print(result["result"])
 
 
 if __name__ == "__main__":

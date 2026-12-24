@@ -34,7 +34,7 @@ For a build or rollout gate, check the actual target and effective command. Keep
 - **REFUTED**: the code, a test or a guard shows it cannot happen, or it does not matter.
 - **UNVERIFIABLE**: the evidence needed is out of reach. Say exactly what would settle it.
 
-Record the **evidence level** your decisive evidence reached, the highest that applies:
+Record the **evidence level** (`level:`) your decisive evidence reached, the highest that applies:
 
 - `reproduced`: shown in the running program or a real environment.
 - `ran`: a test or script you ran against the real code fails, or passes, exactly as the verdict says.
@@ -50,20 +50,21 @@ Then classify a CONFIRMED problem: **pre-existing** if the change neither introd
 `$STATE/verdicts/<id>.md`:
 
 ```markdown
-original impact: <initial estimate even if unverifiable>
-versions and dependencies: <member SHAs, symbols, contracts, guards, config and tests>
 verdict: CONFIRMED | REFUTED | UNVERIFIABLE
 severity: must-fix | should-fix | nit      (CONFIRMED only)
 pre-existing: yes | no                     (CONFIRMED only)
-evidence: reproduced | ran | traced | pointed   (CONFIRMED or REFUTED)
+level: reproduced | ran | traced | pointed (CONFIRMED or REFUTED)
+evidence: <path of a non-empty file, relative to $STATE, such as evidence/F03/run.log>
 ## Finding
 <title, location, scenario as you now understand it>
 ## Method
 <what you did, with the commands>
 ## Evidence
-<command output, test results or quoted lines that decide the verdict>
+<command output, test results or quoted lines that decide the verdict; merge-base against head, or the acceptance clause it breaks; the strongest disproof you tried>
 ## Fix
 <the smallest change that resolves it>
 ```
+
+`evidence:` is required when the level is `reproduced` or `ran`. A verdict that lacks a header line it needs, or its Finding, Method or Evidence section, counts as UNVERIFIABLE.
 
 Return one line: each entry id with its verdict.

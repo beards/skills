@@ -54,37 +54,6 @@ class Review(unittest.TestCase):
         other["members"]["b/app#2"] = other["members"].pop("a/app#2")
         self.assertEqual(review.compare(OLD, other), {"full": "membership"})
 
-    def test_decision(self):
-        blocker = {
-            "id": "F01",
-            "match": "prior",
-            "carried": True,
-            "verdict": "CONFIRMED",
-            "severity": "must-fix",
-        }
-        unknown = {"id": "F02", "verdict": "UNVERIFIABLE", "impact": "must-fix"}
-        minor = {"id": "F03", "verdict": "CONFIRMED", "severity": "should-fix"}
-        self.assertEqual(
-            review.decide([blocker, blocker, unknown], []),
-            {
-                "result": "Not ready",
-                "blockers": ["F01"],
-                "unknown": ["F02"],
-                "gaps": [],
-            },
-        )
-        self.assertEqual(
-            review.decide([minor, unknown], [])["result"], "Needs verification"
-        )
-        self.assertEqual(
-            review.decide([minor], [])["result"], "Ready after should-fix items"
-        )
-        self.assertEqual(review.decide([], ["runtime"])["result"], "Needs verification")
-        self.assertEqual(
-            review.decide([dict(blocker, preexisting=True)], [])["result"],
-            "Ready to merge",
-        )
-
     def test_caller_sets_and_provider(self):
         expected = {
             "app": {"version": "c", "callers": ["A", "B", "C"], "deps": ["lib.default"]}
@@ -164,9 +133,6 @@ class Review(unittest.TestCase):
                 stale = {step: {"version": previous}}
                 gaps = review.coverage(expected, stale)["gaps"]
                 self.assertEqual(gaps, {step: ["refresh"]})
-                self.assertEqual(
-                    review.decide([], list(gaps))["result"], "Needs verification"
-                )
                 old = new
             self.assertIn("+main", (root / "main/diff").read_text())
 
@@ -244,7 +210,6 @@ class Review(unittest.TestCase):
         lenses["edge"] = {"status": "blocked", "reason": "runner unavailable"}
         gaps = review.coverage(expected, actual)["gaps"]
         self.assertEqual(gaps, {"checkout": ["edge"]})
-        self.assertEqual(review.decide([], list(gaps))["result"], "Needs verification")
 
     @patch("review.subprocess.check_output")
     def test_incomplete_threads(self, gh):

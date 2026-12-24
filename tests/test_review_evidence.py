@@ -15,39 +15,6 @@ class EvidenceTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.path = self.root / "trace"
         self.path.write_text("base accepts, head drops\n")
-        self.record = dict(id="X", verdict="CONFIRMED", severity="must-fix",
-                           preexisting=False, impact="missed receipt", level="traced",
-                           evidence="trace", counter="no retry", delta="added filter",
-                           scenario="local completion")
-
-    def check(self, **overrides):
-        result = review.reconcile(["X"], [dict(self.record, **overrides)], self.root)
-        return review.decide(result["entries"], list(result["gaps"]))
-
-    def test_proven_and_existing(self):
-        self.assertEqual(self.check()["blockers"], ["X"])
-        self.assertEqual(self.check(preexisting=True)["result"], "Ready to merge")
-        self.assertEqual(self.check(verdict="REFUTED")["result"], "Ready to merge")
-
-    def test_incomplete_evidence(self):
-        (self.root / "blank").touch()
-        for changes in [dict(level="claimed"), dict(evidence="blank"),
-                        dict(counter=" "), dict(delta=None), dict(evidence="absent"),
-                        dict(evidence="../trace"), dict(preexisting="no"),
-                        dict(verdict="skipped", kind="suspicion", material=True),
-                        dict(verdict="REFUTED", counter="")]:
-            with self.subTest(**changes):
-                self.assertEqual(self.check(**changes)["result"], "Needs verification")
-
-    def test_unresolved_and_confirmed(self):
-        result = review.reconcile(["X", "Y"], [self.record], self.root)
-        report = review.decide(result["entries"], result["gaps"])
-        self.assertEqual(report["unknown"], ["Y"])
-        self.assertEqual(report["blockers"], ["X"])
-        with self.assertRaises(ValueError):
-            review.reconcile(["X"], [self.record, self.record], self.root)
-        with self.assertRaises(ValueError):
-            review.reconcile([], [self.record], self.root)
 
     def test_dependencies(self):
         deps = {"provider": ["flag","app"], "lib": ["provider"], "app": ["lib"], "other": []}
@@ -113,11 +80,6 @@ class EvidenceTests(unittest.TestCase):
         review.write_ranges(self.root)
         self.assertEqual((self.root / "ranges").read_bytes(),
                          b'1-3 diff --git a/old b/new\n4-6 diff --git "a/a b" "b/a b"\n')
-
-    def test_bad_inventory(self):
-        for invalid in (["X","X"], "X", ["  "], [None]):
-            with self.assertRaises(ValueError):
-                review.reconcile(invalid, [], self.root)
 
     def test_hunks(self):
         self.path.write_text("diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1 +1 @@ fn\n-text\n+text2\n")

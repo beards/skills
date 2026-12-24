@@ -37,7 +37,7 @@ kind: feature | bugfix | refactor | other
 
 For an authorized tracker, read each linked issue once per revision and share only its acceptance clauses plus provenance. Offline, preserve unavailable requirements as unknown. If a local call graph already exists, check its version and look up actual changed symbols when this helps discover callers. Verify against pinned base and head. An absent edge is inconclusive. Fall back to scoped Git or ripgrep searches. Do not rebuild graphs or send source externally for discovery.
 
-`$STATE/fact-pack.md` is the short entry point every finder and verifier reads (aim for 1–3k tokens): refs, changed behaviours, risk surfaces, unknowns, test entry points and links to the details. The details go in shards under `$STATE/index/<member>/<short head sha>/` (`<member>` is the repo name for a single PR), with a map from symbols to shards. Three rules keep the two in step:
+`$STATE/fact-pack.md` is the short entry point every finder and verifier reads (aim for 1–3k tokens): refs, changed behaviours, affected areas, unknowns, test entry points and links to the details. The details go in shards under `$STATE/index/<member>/<short head sha>/` (`<member>` is the repo name for a single PR), with a map from symbols to shards. Three rules keep the two in step:
 
 - **`fact-pack.md` describes the current head only.** When the head moves, or a follow-up starts, write it again for the new head.
 - **A shard folder belongs to one head and is never rewritten.** A new head gets its own folder. It holds the shards that changed and `delta`, the new commits with their diff (after a rebase, the `range-diff`). `fact-pack.md` links to `delta` and never quotes it.

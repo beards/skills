@@ -11,7 +11,7 @@
 7. **Resume**, when `$STATE/state.md` already exists:
    - **`--full`**, or every step ticked and, on the same head, a depth flag other than the recorded depth: start a full review in a new round (`references/follow-up.md`, Set up, item 1).
    - **A step not ticked**: continue from it at the recorded depth, or at the depth a flag now names. When the head moved since, follow **When the head moves** below.
-   - **Every step ticked**, and the head moved, a ticket or the description changed what the change must achieve, or someone replied in a reported thread: a **Follow-up review**. Follow `references/follow-up.md`.
+   - **Every step ticked**, and the head moved, a ticket or the description changed what the change must achieve, or someone replied in a reported thread: a **Follow-up review**. Follow `references/follow-up.md`. It runs at the depth a flag names. Without a flag it keeps the last round's `requested:`, and `auto` picks again from what the delta does.
    - **Every step ticked** otherwise: tell the user the report is current and give its path. When the base gained commits that touch the same files, add a `drift` check of those commits first.
 8. **Create** `$STATE/head/` as a detached worktree at the head SHA (`git worktree add --detach $STATE/head <sha>`), record it in `$STATE/worktrees.md`, and write `$STATE/state.md`:
 

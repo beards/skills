@@ -56,21 +56,24 @@ DISPATCH="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/dispatch"
 
 Resolve `CLAUDE_CONFIG_DIR` from your own environment every time; never hardcode `~/.claude`, because the user may run several accounts with different config dirs.
 
-- `$DISPATCH/_dispatcher.md`: the dispatcher's roster, for state that is not one task's: the command that resumes the dispatcher itself, timed sends (when, and what to send, so they can be set again after a restart), deferred steps with their trigger, open reports, and questions waiting on the user. Never copy a task's `status` or `relayed` into it. Delete an entry once it is done, so it stays short.
+- `$DISPATCH/_dispatcher.md`: the dispatcher's roster, for state that is not one task's: the command that resumes the dispatcher itself, timed sends (when, and what to send, so they can be set again after a restart), and deferred steps with their trigger. What the user reads (open questions, what is done and what is not) belongs in `overview.md` instead. Never copy a task's `status` or `relayed` into it. Delete an entry once it is done, so it stays short.
+- `$DISPATCH/reports/`: what the user reads, kept by the dispatcher (see **Keep reports together**):
+  - `overview.md`: the state of all work in one file.
+  - `<topic>.md`: one file per subject, such as a feature or a group of related tickets, whatever number of tasks and rounds worked on it.
 - `$DISPATCH/<name>/`: one folder per live task `<name>`, holding the files below and any other file the task writes.
 - `$DISPATCH/archive/<YYYY-MM>/<name>/`: a finished task's folder (see **Finish a task**). Sweeps and new dispatchers look only at the top-level task folders.
 
 Per task, in `$DISPATCH/<name>/`:
 
 - `task.md`: the brief. Its first lines, one per line: `backend: core|tui`, `cwd: <absolute path>`, `target: <hc name or address | herdr agent name>`, on tui `workspace: <id>` (added once the workspace exists), then the ledger lines `status: waiting|relayed|done` and `relayed: <ISO time>`. A dispatcher matches a live worker by `target` and `cwd` together. The ledger lines are the dispatcher's own notes on the task: `status` says whether you still owe the user news from it, and `relayed` says up to when the user has heard from it.
-- `report.md`: the worker's report. It belongs to the current task only if it is newer than the brief (`[ report.md -nt task.md ]`).
+- `report.md`: the worker's report, one per task. A later round rewrites it in place as the current state, instead of adding a file per round. It belongs to the current task only if it is newer than the brief (`[ report.md -nt task.md ]`).
 - `held`: exists while the user holds the worker.
 
 ## Start a task
 
-1. **Name.** A short name that says what the task is: `[a-z][a-z0-9_-]{0,31}`, e.g. `deploy-pr631`. It must not match a live worker, `$DISPATCH/<name>/` or `$DISPATCH/archive/*/<name>/`; if it does, add `-2`, `-3`. It is what the user sees in the sidebar, so it must tell tasks apart at a glance.
+1. **Name.** A short name that says what the task is: `[a-z][a-z0-9_-]{0,31}`, e.g. `deploy-pr631`. It must not be `reports` or `archive`, or match a live worker, `$DISPATCH/<name>/` or `$DISPATCH/archive/*/<name>/`; if it does, add `-2`, `-3`. It is what the user sees in the sidebar, so it must tell tasks apart at a glance.
 2. **Working directory.** The repo or folder the task is about; ask if it is unclear. If another live worker already works in the same git repo and either may edit files, tell the new worker to make its own git worktree first.
-3. **Brief.** Write `$DISPATCH/<name>/task.md` before starting the worker: the header lines above with `status: waiting` and `relayed:` set to now, the goal, constraints, what "done" means, and this closing instruction: "When you finish, or stop and need the user, write your full report to `<absolute report path>` (outcome first, then details, open questions, and links), then end your turn with one line: the outcome and the report path."
+3. **Brief.** Write `$DISPATCH/<name>/task.md` before starting the worker: the header lines above with `status: waiting` and `relayed:` set to now, the goal, constraints, what "done" means, and this closing instruction: "When you finish, or stop and need the user, write your full report to `<absolute report path>` (outcome first, then what needs the user, what is not done, what is done, details, and links). If the file exists, rewrite it as the current state: keep what still holds, drop what this round replaced, and add no file per round. Then end your turn with one line: the outcome and the report path."
 4. **Config dir (Claude Code workers only; skip for other agents).** Workers inherit the Herdr server's environment, not yours, so make theirs match yours explicitly:
    - core: with `CLAUDE_CONFIG_DIR` set, `env CLAUDE_CONFIG_DIR=<yours> <agent>`; unset, `env -u CLAUDE_CONFIG_DIR <agent>`.
    - tui: with it set, `--env CLAUDE_CONFIG_DIR=<yours>` on `workspace create`; unset, `herdr pane run <root pane> "unset CLAUDE_CONFIG_DIR"` before `agent start`.
@@ -101,9 +104,18 @@ Before every send to a worker, in order:
   3. `blocked`: read the screen, then put the exact question to the user.
   4. error or exit: say so with the last lines of output.
 - **Update the ledger after you relay, not before.** Once a message to the user has carried a task's news, set its `relayed:` to now and its `status:` to `relayed` (or `done` when the task is finished). Set it back to `waiting` with each new send. Updating only after the user has been told means news you read but never passed on is still caught by the next sweep.
-- **Keep the open reports in view.** A report is open from the time you relay it until the user has answered what it asks of them. End every message to the user that relays news, or asks them to decide something, with the paths of all open reports, one per line, so the user never has to scroll back through a long conversation to find one. Drop a path once the user has dealt with it.
+- **End with the reports.** End every message to the user that relays news, or asks them to decide something, with the paths of `overview.md` and of each topic file that changed, one per line, so the user never has to scroll back through a long conversation to find one.
 - **Status on request**: one line per task: name, state, whether the user holds it, and the report path if one is current.
-- **"What is left?"**: give the task status, then run the cheap check mode of any installed skill or project instruction that tracks pull requests for new activity. Report one line per PR with news and ask whether to start a worker to handle them; do not evaluate them yourself.
+- **"What is left?"**: answer from `overview.md`, after checking it against the ledgers and the current state of its PRs and tickets. Then run the cheap check mode of any installed skill or project instruction that tracks pull requests for new activity. Report one line per PR with news and ask whether to start a worker to handle them; do not evaluate them yourself.
+
+## Keep reports together
+
+The user reads one overview and one report per subject, not one report per worker or round.
+
+- **Overview.** `overview.md` has these sections: needs the user's decision (with your recommendation), in progress, waiting on others, done, later, and links to the topic files. Update it in place before each message that relays news, records a decision or reports a changed state. State each item once, and move it between sections instead of adding a second line. Remove old done items once nothing depends on them.
+- **Topic files.** When a worker reports, merge its result into the topic file of that subject, or start one if none fits. Put the same headings first, then the details by subject, not by round. Replace what the new result makes out of date. Keep decisions with their reason, test evidence, known limits, what was not tested, and drafts not posted yet.
+- **One writer per file.** A worker writes only in its own task folder; you merge. When the merge needs long reading, hand it to a worker of its own, and do not edit those topic files until it is done.
+- **Lose nothing silently.** Leave the worker's `report.md` in its task folder, and link it from the topic file for the full detail.
 
 ## Handoff
 
@@ -118,8 +130,8 @@ On request, take over agents already running: list them, confirm with the user w
 
 ## A new dispatcher session
 
-A previous dispatcher may have left workers running. On start, read `$DISPATCH/_dispatcher.md` first: pick up what it lists, and set its timed sends again. Then read `$DISPATCH/*/task.md` (the top-level folders, not `archive/`) and find the ones whose worker is still live on your backend. List them to the user and ask which to track; another dispatcher on the same account may still own some.
+A previous dispatcher may have left workers running. On start, read `$DISPATCH/_dispatcher.md` and `$DISPATCH/reports/overview.md` first: pick up what it lists, and set its timed sends again. Then read `$DISPATCH/*/task.md` (the top-level folders, not `archive/`) and find the ones whose worker is still live on your backend. List them to the user and ask which to track; another dispatcher on the same account may still own some.
 
 ## Finish a task
 
-A worker you started can be reopened later, so ending one loses nothing once its resume command is on disk. Before ending it, append to the brief's `## Decisions` the command that reopens it in its `cwd` (for Claude Code, `claude --resume <session id>`, with the same config-dir env; the id is the newest transcript under the config dir's `projects/` folder for that cwd). Then, when its task is done and nothing is left for it, end it without asking; still ask when the user may want to keep talking to it. A worker you started ends with the table's last row. An adopted session is the user's: do not kill its terminal or close its workspace, which would take its shell and neighbouring panes with it; tell the user to close it, or with their explicit OK stop only the agent. Delete any `held` file, then move the task's folder to `$DISPATCH/archive/<YYYY-MM>/<name>/` (the month it finished), and drop its entries from `_dispatcher.md`.
+A worker you started can be reopened later, so ending one loses nothing once its resume command is on disk. Before ending it, append to the brief's `## Decisions` the command that reopens it in its `cwd` (for Claude Code, `claude --resume <session id>`, with the same config-dir env; the id is the newest transcript under the config dir's `projects/` folder for that cwd). Then, when its task is done and nothing is left for it, end it without asking; still ask when the user may want to keep talking to it. A worker you started ends with the table's last row. An adopted session is the user's: do not kill its terminal or close its workspace, which would take its shell and neighbouring panes with it; tell the user to close it, or with their explicit OK stop only the agent. Delete any `held` file, merge what is still useful from its report into the topic file, then move the task's folder to `$DISPATCH/archive/<YYYY-MM>/<name>/` (the month it finished), correct the links to it in `reports/`, and drop its entries from `_dispatcher.md`.
